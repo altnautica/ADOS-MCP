@@ -6,9 +6,23 @@
 
 import { GateError } from "../gate/errors.js";
 import { logger } from "../util/logger.js";
+import {
+  AGENT_ROUTES,
+  StatusFullSchema,
+  type ChannelRequest,
+  type ClaimRequest,
+  type CommandRequest,
+  type ConfigUpdate,
+  type DesignateBody,
+  type InvokeToolBody,
+  type ParamSetRequest,
+  type PutConfigBody,
+  type StatusFull,
+  type TxPowerRequest,
+  type WifiJoinRequest,
+} from "./agent-api.generated.js";
 import type {
   CommandOutcome,
-  DesignateRequest,
   CredentialPrincipal,
   FirmwareHint,
   NodeRef,
@@ -172,8 +186,16 @@ export class LanDirectPlane implements PlatformPlane {
     return this.get<NodeStatus>("/api/status");
   }
 
-  getStatusFull(_node: NodeRef): Promise<NodeStatus> {
-    return this.get<NodeStatus>("/api/status/full");
+  async getStatusFull(_node: NodeRef): Promise<StatusFull> {
+    const body = await this.get<unknown>(AGENT_ROUTES.getStatusFull.path);
+    const parsed = StatusFullSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new GateError("rest_down", "agent /api/status/full body does not match its schema", {
+        path: AGENT_ROUTES.getStatusFull.path,
+        issues: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`),
+      });
+    }
+    return parsed.data;
   }
 
   getSystem(_node: NodeRef): Promise<NodeStatus> {
@@ -266,15 +288,17 @@ export class LanDirectPlane implements PlatformPlane {
   }
 
   async restartSupervisor(_node: NodeRef): Promise<CommandOutcome> {
-    return toOutcome(await this.post(`/api/v1/system/restart-supervisor`));
+    return toOutcome(await this.post(AGENT_ROUTES.postV1SystemRestartSupervisor.path));
   }
 
   async setParam(_node: NodeRef, name: string, value: number): Promise<CommandOutcome> {
-    return toOutcome(await this.post(`/api/params/${pathSegment(name)}`, { value }));
+    const body: ParamSetRequest = { value };
+    return toOutcome(await this.post(`/api/params/${pathSegment(name)}`, body));
   }
 
   async setConfig(_node: NodeRef, key: string, value: string): Promise<CommandOutcome> {
-    return toOutcome(await this.put(`/api/config`, { key, value }));
+    const body: ConfigUpdate = { key, value };
+    return toOutcome(await this.put(AGENT_ROUTES.putConfig.path, body));
   }
 
   async pluginInstall(_node: NodeRef, url: string, sha256?: string): Promise<CommandOutcome> {
@@ -306,13 +330,8 @@ export class LanDirectPlane implements PlatformPlane {
     value: unknown,
     scope?: string,
   ): Promise<CommandOutcome> {
-    return toOutcome(
-      await this.put(`/api/plugins/${pathSegment(id)}/config`, {
-        key,
-        value,
-        ...(scope ? { scope } : {}),
-      }),
-    );
+    const body: PutConfigBody = { key, value, ...(scope ? { scope } : {}) };
+    return toOutcome(await this.put(`/api/plugins/${pathSegment(id)}/config`, body));
   }
 
   getPlugins(_node: NodeRef): Promise<unknown> {
@@ -329,10 +348,8 @@ export class LanDirectPlane implements PlatformPlane {
     tool: string,
     args: Record<string, unknown>,
   ): Promise<unknown> {
-    return this.post(
-      `/api/plugins/${pathSegment(id)}/tools/${pathSegment(tool)}/invoke`,
-      { arguments: args },
-    );
+    const body: InvokeToolBody = { arguments: args };
+    return this.post(`/api/plugins/${pathSegment(id)}/tools/${pathSegment(tool)}/invoke`, body);
   }
 
   queryLogs(_node: NodeRef, opts?: { level?: string; limit?: number }): Promise<unknown> {
@@ -346,7 +363,8 @@ export class LanDirectPlane implements PlatformPlane {
   // The OS hostname is set only at install time, so "rename" sets the DISPLAY
   // name (config key agent.name), which is what pairing + the fleet card show.
   async renameNode(_node: NodeRef, name: string): Promise<CommandOutcome> {
-    return toOutcome(await this.put(`/api/config`, { key: "agent.name", value: name }));
+    const body: ConfigUpdate = { key: "agent.name", value: name };
+    return toOutcome(await this.put(AGENT_ROUTES.putConfig.path, body));
   }
   getPairingInfo(_node: NodeRef): Promise<unknown> {
     return this.get(`/api/pairing/info`);
@@ -355,24 +373,23 @@ export class LanDirectPlane implements PlatformPlane {
     return this.get(`/api/pairing/code`);
   }
   async claimPairing(_node: NodeRef, userId: string): Promise<CommandOutcome> {
-    return toOutcome(await this.post(`/api/pairing/claim`, { user_id: userId }));
+    const body: ClaimRequest = { user_id: userId };
+    return toOutcome(await this.post(AGENT_ROUTES.postPairingClaim.path, body));
   }
   async unpairAgent(_node: NodeRef): Promise<CommandOutcome> {
     return toOutcome(await this.post(`/api/pairing/unpair`));
   }
   async setWfbChannel(_node: NodeRef, channel: number): Promise<CommandOutcome> {
-    return toOutcome(await this.post(`/api/wfb/channel`, { channel }));
+    const body: ChannelRequest = { channel };
+    return toOutcome(await this.post(AGENT_ROUTES.postWfbChannel.path, body));
   }
   async setWfbTxPower(_node: NodeRef, powerDbm: number): Promise<CommandOutcome> {
-    return toOutcome(await this.put(`/api/wfb/tx-power`, { tx_power_dbm: powerDbm }));
+    const body: TxPowerRequest = { tx_power_dbm: powerDbm };
+    return toOutcome(await this.put(AGENT_ROUTES.putWfbTxPower.path, body));
   }
   async joinWifi(_node: NodeRef, ssid: string, passphrase?: string): Promise<CommandOutcome> {
-    return toOutcome(
-      await this.put(`/api/v1/network/client/join`, {
-        ssid,
-        ...(passphrase !== undefined ? { passphrase } : {}),
-      }),
-    );
+    const body: WifiJoinRequest = { ssid, ...(passphrase !== undefined ? { passphrase } : {}) };
+    return toOutcome(await this.put(AGENT_ROUTES.putV1NetworkClientJoin.path, body));
   }
   async leaveWifi(_node: NodeRef): Promise<CommandOutcome> {
     return toOutcome(await this.del(`/api/v1/network/client`));
@@ -383,11 +400,12 @@ export class LanDirectPlane implements PlatformPlane {
     // request(). A 503 (FC not connected) throws rest_down. The response carries
     // the correlated COMMAND_ACK; the tool layer reads ack.accepted (a DENIED ack
     // still returns HTTP 200), so this stays a plain toOutcome.
-    return toOutcome(await this.post(`/api/command`, { cmd, args }));
+    const body: CommandRequest = { cmd, args };
+    return toOutcome(await this.post(AGENT_ROUTES.postCommand.path, body));
   }
 
-  async designateTarget(_node: NodeRef, req: DesignateRequest): Promise<CommandOutcome> {
-    return toOutcome(await this.post("/api/vision/designate", req));
+  async designateTarget(_node: NodeRef, req: DesignateBody): Promise<CommandOutcome> {
+    return toOutcome(await this.post(AGENT_ROUTES.postVisionDesignate.path, req));
   }
 
   /** Perform an authenticated GET against the agent REST, mapping failures. */

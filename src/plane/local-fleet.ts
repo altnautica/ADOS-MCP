@@ -12,9 +12,9 @@
 import { GateError } from "../gate/errors.js";
 import { LanDirectPlane } from "./lan-direct.js";
 import type { FleetNode } from "../config.js";
+import type { DesignateBody, StatusFull } from "./agent-api.generated.js";
 import type {
   CommandOutcome,
-  DesignateRequest,
   CredentialPrincipal,
   FirmwareHint,
   NodeRef,
@@ -120,7 +120,7 @@ export class LocalFleetPlane implements PlatformPlane {
   getStatus(n: NodeRef): Promise<NodeStatus> {
     return this.via(n, (c) => c.getStatus(n));
   }
-  getStatusFull(n: NodeRef): Promise<NodeStatus> {
+  getStatusFull(n: NodeRef): Promise<StatusFull | NodeStatus> {
     return this.via(n, (c) => c.getStatusFull(n));
   }
   getSystem(n: NodeRef): Promise<NodeStatus> {
@@ -138,7 +138,7 @@ export class LocalFleetPlane implements PlatformPlane {
   getNavStatus(n: NodeRef): Promise<unknown> {
     return this.via(n, (c) => c.getNavStatus(n));
   }
-  designateTarget(n: NodeRef, req: DesignateRequest): Promise<CommandOutcome> {
+  designateTarget(n: NodeRef, req: DesignateBody): Promise<CommandOutcome> {
     return this.via(n, (c) => c.designateTarget(n, req));
   }
   getServices(n: NodeRef): Promise<NodeStatus> {

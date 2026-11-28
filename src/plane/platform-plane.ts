@@ -11,6 +11,8 @@
 // naming the reach that does serve it — an honest capability limit, never a stub
 // nor a fabricated reading.
 
+import type { DesignateBody, StatusFull } from "./agent-api.generated.js";
+
 // "agent" = one LAN drone (LanDirectPlane); "local-fleet" = many LAN drones
 // (LocalFleetPlane, no cloud); "fleet" = the hosted cloud relay (GcsPlane).
 export type PlaneMode = "agent" | "fleet" | "local-fleet";
@@ -27,7 +29,12 @@ export interface PlaneHealth {
   target?: string;
 }
 
-/** The agent status document, passed through as the platform returns it. */
+/**
+ * A status document passed through as the platform returns it: an agent route
+ * body the agent declares no type for (its `AGENT_ROUTES` entry has a null
+ * `response`), or in fleet-mode the cloud relay's status row. Bodies the agent
+ * does type use the generated types (`agent-api.generated.ts`) instead.
+ */
 export type NodeStatus = Record<string, unknown>;
 
 /** One flight-controller parameter as the platform reports it. */
@@ -92,14 +99,6 @@ export interface NodeSummary {
   armed?: boolean;
 }
 
-/** A tracker designation: the camera and the box (normalized 0..1) to lock. */
-export interface DesignateRequest {
-  camera_id: string;
-  bbox: { x: number; y: number; width: number; height: number };
-  class_label?: string;
-  confidence?: number;
-}
-
 export interface PlatformPlane {
   readonly mode: PlaneMode;
 
@@ -127,8 +126,9 @@ export interface PlatformPlane {
   /** Read the consolidated status for a node. */
   getStatus(node: NodeRef): Promise<NodeStatus>;
 
-  /** Read the fuller status document (more fields than getStatus). */
-  getStatusFull(node: NodeRef): Promise<NodeStatus>;
+  /** Read the fuller status document (more fields than getStatus): the agent's
+   * typed `/api/status/full` body in agent-mode, the cloud row in fleet-mode. */
+  getStatusFull(node: NodeRef): Promise<StatusFull | NodeStatus>;
 
   /** Read the host resource snapshot (cpu / memory / disk / temperature). */
   getSystem(node: NodeRef): Promise<NodeStatus>;
@@ -258,5 +258,5 @@ export interface PlatformPlane {
    * Lock a camera's single-object tracker onto a box (normalized 0..1 frame
    * coordinates). Retargets an active follow, so it rides the flight gate.
    */
-  designateTarget(node: NodeRef, req: DesignateRequest): Promise<CommandOutcome>;
+  designateTarget(node: NodeRef, req: DesignateBody): Promise<CommandOutcome>;
 }

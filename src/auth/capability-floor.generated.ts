@@ -21,7 +21,6 @@ export const CAPABILITY_FLOOR: Readonly<Record<string, "flight" | "admin">> = {
   "mavlink.component.vio": "flight",
   "mavlink.tunnel": "flight",
   "mavlink.write": "flight",
-  "mission.write": "flight",
   "msp.write": "flight",
   "shm.voxmap": "flight",
   "vision.track.designate": "flight",

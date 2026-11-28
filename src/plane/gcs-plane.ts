@@ -19,9 +19,9 @@
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { GateError } from "../gate/errors.js";
+import type { DesignateBody } from "./agent-api.generated.js";
 import type {
   CommandOutcome,
-  DesignateRequest,
   CredentialPrincipal,
   FirmwareHint,
   NodeRef,
@@ -319,7 +319,7 @@ export class GcsPlane implements PlatformPlane {
   getNavStatus(_node: NodeRef): Promise<unknown> {
     return Promise.reject(this.relayReadUnsupported("the navigation status"));
   }
-  designateTarget(_node: NodeRef, _req: DesignateRequest): Promise<CommandOutcome> {
+  designateTarget(_node: NodeRef, _req: DesignateBody): Promise<CommandOutcome> {
     return Promise.reject(this.relayWriteUnsupported("designating a tracker target"));
   }
 

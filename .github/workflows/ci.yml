@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -28,8 +29,70 @@ jobs:
       - name: Build
         run: pnpm build
 
+  agent-contract:
+    name: Agent contract (client routes and generated mirrors)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The agent owns the route table every call here must resolve against and
+      # the generator for the *.generated.ts mirrors in this tree. Its own CI
+      # compares them only on an agent push, so a change made here would merge
+      # green. Both trees are checked out side by side; the agent at its latest
+      # release tag.
+      - uses: actions/checkout@v4
+        with:
+          path: ADOS-MCP
+
+      - name: Check out the agent at its latest release tag
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/altnautica/ADOSDroneAgent ADOSDroneAgent
+          tag="$(git -C ADOSDroneAgent tag --list 'v*' --sort=-v:refname | head -1)"
+          [ -n "${tag}" ] || { echo "FAIL: the agent has no v* tag"; exit 1; }
+          git -C ADOSDroneAgent checkout --quiet "${tag}"
+          echo "agent ${tag}"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Every agent call in this tree resolves against the agent's route table
+        run: python ADOSDroneAgent/scripts/check-api-surface.py --require mcp
+
+      - name: Generated mirrors match the agent's codegen
+        run: |
+          set -uo pipefail
+          dir=ADOSDroneAgent/crates/ados-capabilities-codegen
+          : > mirror-rows.sha256
+          # This tree's rows from every manifest the agent release carries (a
+          # manifest it does not carry yet is skipped). Hash rows only: GNU
+          # sha256sum -c treats the comment lines as malformed. The paths are
+          # relative to the parent of both checkouts.
+          for manifest in "${dir}/ext-mirror.sha256" "${dir}/mcp-mirror.sha256"; do
+            if [ -f "${manifest}" ]; then
+              grep -E '^[0-9a-f]{64}  ADOS-MCP/' "${manifest}" >> mirror-rows.sha256 || true
+            else
+              echo "skip ${manifest}: not in this agent release"
+            fi
+          done
+          rows="$(grep -c . mirror-rows.sha256 || true)"
+          if [ "${rows:-0}" -lt 1 ]; then
+            echo "FAIL: no ADOS-MCP hash rows parsed; this job stopped measuring anything."
+            exit 1
+          fi
+          echo "checking ${rows} mirrored file(s)"
+          if ! sha256sum -c mirror-rows.sha256; then
+            echo
+            echo "FAIL: a generated file differs from what the agent's codegen produces."
+            echo "  Never edit these by hand: regenerate in the agent repo"
+            echo "  (cargo run -p ados-capabilities-codegen) and commit the output here."
+            exit 1
+          fi
+          echo "PASS: every mirrored generated file matches"
+
   clean-for-public:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:

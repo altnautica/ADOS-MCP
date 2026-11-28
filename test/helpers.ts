@@ -8,9 +8,9 @@ import { mintToken, type TokenClaims } from "../src/auth/token.js";
 import type { ScopeGroup } from "../src/auth/scopes.js";
 import type { AuditEvent } from "../src/audit/event.js";
 import type { AuditSink } from "../src/audit/sink.js";
+import type { DesignateBody } from "../src/plane/agent-api.generated.js";
 import type {
   CommandOutcome,
-  DesignateRequest,
   CredentialPrincipal,
   FirmwareHint,
   NodeRef,
@@ -70,8 +70,8 @@ export class FakePlane implements PlatformPlane {
   async getNavStatus(_node: NodeRef): Promise<unknown> {
     return { pose: null, scan: null, nav: null, follow: { ts_ms: 1, age_ms: 40, data: { phase: "following" } }, map: null };
   }
-  lastDesignate: DesignateRequest | null = null;
-  async designateTarget(_n: NodeRef, req: DesignateRequest): Promise<CommandOutcome> {
+  lastDesignate: DesignateBody | null = null;
+  async designateTarget(_n: NodeRef, req: DesignateBody): Promise<CommandOutcome> {
     this.lastDesignate = req;
     return { ok: true, status: "completed", data: { status: "ok", camera_id: req.camera_id } };
   }

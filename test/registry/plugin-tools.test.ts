@@ -37,6 +37,8 @@ describe("safetyToScope", () => {
   it("maps an unknown / absent class to admin (fail-safe)", () => {
     expect(safetyToScope("bogus").scope).toBe("admin");
     expect(safetyToScope(undefined).scope).toBe("admin");
+    // The manifest has one flight spelling; the bare connector name is not it.
+    expect(safetyToScope("flight").scope).toBe("admin");
   });
 });
 

@@ -33,12 +33,13 @@ const MAX_INPUT_SCHEMA_BYTES = 16 * 1024;
 
 /**
  * Map a plugin tool's declared safety class to the connector scope group + class.
- * The agent spells the flight class `flight_action`; the connector's class is
- * `flight`. An unknown / absent class maps to `admin` (fail-safe: an
- * unrecognized class needs at least admin, and the plugin's own capabilities
- * still bound the tool's real effect). A flight-class tool additionally sets
- * `affectsFlight`, so it is hidden until flight is enforced and never exposed to
- * a token without the flight scope.
+ * The manifest's one flight spelling is `flight_action` (the agent's manifest
+ * validators refuse anything else); the connector's class is `flight`. An
+ * unknown / absent class maps to `admin` (fail-safe: an unrecognized class
+ * needs at least admin, and the plugin's own capabilities still bound the
+ * tool's real effect). A flight-class tool additionally sets `affectsFlight`,
+ * so it is hidden until flight is enforced and never exposed to a token
+ * without the flight scope.
  */
 export function safetyToScope(raw: unknown): {
   scope: ScopeGroup;
@@ -51,7 +52,6 @@ export function safetyToScope(raw: unknown): {
     case "safe_write":
       return { scope: "safe_write", safetyClass: "safe_write", affectsFlight: false };
     case "flight_action":
-    case "flight":
       return { scope: "flight", safetyClass: "flight", affectsFlight: true };
     case "destructive":
       return { scope: "destructive", safetyClass: "destructive", affectsFlight: false };
