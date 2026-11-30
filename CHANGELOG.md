@@ -6,6 +6,8 @@ versioning.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
 ### Added
 
 - `vision.detections` (read): the latest detection batch per camera from the
@@ -15,6 +17,25 @@ versioning.
 - `vision.designate` (flight): locks a camera's tracker onto a box through
   `/api/vision/designate`. An active follow retargets to it, so it carries the
   flight scope and the confirm/sim gate. Drone-direct only.
+- `follow.beacon.read`, `vision.depth.read` and `vision.subject.read` are
+  read-safe: a read-only token reaches the follow beacon, depth and subject
+  reads.
+- `sensor.stream.read` is read-safe: a read-only subscription to the sensor
+  bus (IMU, GNSS bytes, triggers, clock) that writes nothing.
+- An end-to-end smoke test against a live agent and SITL, run apart from the
+  unit tests.
+
+### Changed
+
+- LAN calls take their paths from the agent's generated route table and
+  validate the full status against the agent's generated schema. CI checks
+  the generated files against the agent's latest release.
+- `flight.motion` and the shared-memory voxel map seam require the flight
+  scope.
+- Capability ids the agent no longer has are dropped from the read-safe list,
+  and the flight tool class has one spelling.
+- Links point at the renamed Mission Control repository,
+  `altnautica/ADOSMissionControlGCS`.
 
 ## [0.3.0] - 2026-10-22
 
