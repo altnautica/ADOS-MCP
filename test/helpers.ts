@@ -1,5 +1,7 @@
 // Shared test helpers: build a server core with a local dev secret and a fake
 // plane, and mint local-issuer tokens to exercise the gate.
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
 import { ServerCore } from "../src/server.js";
 import type { ServerConfig } from "../src/config.js";
@@ -210,10 +212,10 @@ export function baseConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     agentHost: "127.0.0.1",
     fleetEndpoint: "https://mcp.example/mcp",
     localDevSecret: TEST_SECRET,
-    auditPath: "/tmp/ados-mcp-test-audit.ndjson",
+    auditPath: join(tmpdir(), "ados-mcp-test-audit.ndjson"),
     transports: new Set(["http"]),
     httpPort: 0,
-    unixSocketPath: "/tmp/ados-mcp-test.sock",
+    unixSocketPath: join(tmpdir(), "ados-mcp-test.sock"),
     flightEnforced: false,
     sim: false,
     mdns: false,

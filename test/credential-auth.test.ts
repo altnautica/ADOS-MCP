@@ -1,9 +1,11 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { makeCore, mintLocalToken } from "./helpers.js";
 import { registerReadTools } from "../src/registry/read-tools.js";
 import type { ServerCore } from "../src/server.js";
 
-const AUDIT = "/tmp/ados-mcp-cred-test.ndjson";
+const AUDIT = join(tmpdir(), "ados-mcp-cred-test.ndjson");
 
 // The FakePlane.verifyCredential encodes scopes in the credential ("cred:read,admin")
 // and treats "revoked-cred" as revoked (returns null).

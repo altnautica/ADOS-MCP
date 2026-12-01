@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { ServerCore } from "../../src/server.js";
 import { ActivityFeedSink, type ActivityFeedEvent } from "../../src/audit/activity-sink.js";
@@ -14,7 +16,7 @@ import {
 class CapturingActivitySink extends ActivityFeedSink {
   readonly events: ActivityFeedEvent[] = [];
   constructor() {
-    super("/tmp/ados-mcp-test-activity.ndjson");
+    super(join(tmpdir(), "ados-mcp-test-activity.ndjson"));
   }
   override async emit(event: ActivityFeedEvent): Promise<void> {
     this.events.push(event);

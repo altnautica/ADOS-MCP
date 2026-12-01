@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { makeCore, mintLocalToken } from "./helpers.js";
 import { registerReadTools } from "../src/registry/read-tools.js";
@@ -6,7 +8,7 @@ import { registerReadPrompts } from "../src/registry/read-prompts.js";
 import { PromptRegistry } from "../src/registry/prompts.js";
 import type { ServerCore } from "../src/server.js";
 
-const AUDIT = "/tmp/ados-mcp-polish-test.ndjson";
+const AUDIT = join(tmpdir(), "ados-mcp-polish-test.ndjson");
 
 function buildCore(mode: "agent" | "fleet"): ServerCore {
   const { core } = makeCore({

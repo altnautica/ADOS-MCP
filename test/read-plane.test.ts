@@ -1,10 +1,12 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { makeCore, mintLocalToken } from "./helpers.js";
 import { registerReadTools } from "../src/registry/read-tools.js";
 import { registerReadResources } from "../src/registry/read-resources.js";
 import type { ServerCore } from "../src/server.js";
 
-const AUDIT = "/tmp/ados-mcp-read-plane-test.ndjson";
+const AUDIT = join(tmpdir(), "ados-mcp-read-plane-test.ndjson");
 
 function readPlaneCore(): { core: ServerCore; audit: ReturnType<typeof makeCore>["audit"] } {
   const { core, audit } = makeCore({ auditPath: AUDIT });

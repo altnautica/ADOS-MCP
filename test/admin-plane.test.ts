@@ -1,9 +1,11 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { makeCore, mintLocalToken } from "./helpers.js";
 import { registerAdminTools } from "../src/registry/admin-tools.js";
 import type { ServerCore } from "../src/server.js";
 
-const AUDIT = "/tmp/ados-mcp-admin-test.ndjson";
+const AUDIT = join(tmpdir(), "ados-mcp-admin-test.ndjson");
 
 function adminCore(): { core: ServerCore; audit: ReturnType<typeof makeCore>["audit"] } {
   const { core, audit } = makeCore({ auditPath: AUDIT });
