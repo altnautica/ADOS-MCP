@@ -9,6 +9,8 @@
  * @license GPL-3.0-only
  */
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { ToolRegistry } from "../src/registry/tools.js";
 import { registerReadTools } from "../src/registry/read-tools.js";
@@ -52,7 +54,7 @@ const FORWARD_SEAMS: Record<string, string> = {
 
 describe("handler coverage", () => {
   const reg = new ToolRegistry();
-  registerReadTools(reg, "/tmp/ados-mcp-test-audit.ndjson");
+  registerReadTools(reg, join(tmpdir(), "ados-mcp-test-audit.ndjson"));
   registerAdminTools(reg);
   registerFlightTools(reg);
   const registered = new Set(reg.names());

@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { makeCore, mintLocalToken, FakePlane } from "./helpers.js";
 import { registerReadTools } from "../src/registry/read-tools.js";
@@ -5,7 +7,7 @@ import { registerFlightTools } from "../src/registry/flight-tools.js";
 import { routeCapFor } from "../src/auth/route-capability.js";
 import type { ServerCore } from "../src/server.js";
 
-const AUDIT = "/tmp/ados-mcp-vision-nav-test.ndjson";
+const AUDIT = join(tmpdir(), "ados-mcp-vision-nav-test.ndjson");
 
 async function auth(core: ServerCore, scopes: string[]) {
   const token = await mintLocalToken({ scopes: scopes as never });

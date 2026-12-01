@@ -1,10 +1,12 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { makeCore, mintLocalToken } from "./helpers.js";
 import { registerAdminTools } from "../src/registry/admin-tools.js";
 import { pathSegment } from "../src/plane/lan-direct.js";
 
 async function adminCall(tool: string, args: Record<string, unknown>) {
-  const { core } = makeCore({ auditPath: "/tmp/ados-mcp-admin-validation.ndjson" });
+  const { core } = makeCore({ auditPath: join(tmpdir(), "ados-mcp-admin-validation.ndjson") });
   registerAdminTools(core.tools);
   const token = await mintLocalToken({ scopes: ["read", "admin"] as never });
   const auth = await core.pipeline.authenticateBearer(token);

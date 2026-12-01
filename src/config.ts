@@ -104,13 +104,14 @@ export function parseFleetNodes(parsed: unknown, source: string): FleetNode[] {
 
 /**
  * Read + validate the local-fleet FILE `{ version, nodes: [...] }`. Warns when the
- * file is group/world-readable — it holds pairing keys.
+ * file is group/world-readable — it holds pairing keys. Windows reports no POSIX
+ * permission bits (every file reads as 0o666), so the check runs on POSIX only.
  */
 export function readFleetFile(path: string): FleetNode[] {
   let raw: string;
   try {
     const st = statSync(path);
-    if ((st.mode & 0o077) !== 0) {
+    if (process.platform !== "win32" && (st.mode & 0o077) !== 0) {
       logger.warn(
         `fleet file ${path} is group/world-readable; it holds pairing keys — restrict it (chmod 600)`,
       );
