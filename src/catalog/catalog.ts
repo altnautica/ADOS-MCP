@@ -19,7 +19,6 @@ export interface CatalogTool {
   scope: ScopeGroup;
   safetyClass: SafetyClass;
   description: string;
-  agentModeOnly?: boolean;
   affectsFlight?: boolean;
 }
 
@@ -56,7 +55,6 @@ export function buildToolsCatalog(): ToolsCatalog {
         scope: cap.scope,
         safetyClass: cap.safetyClass,
         description: def.description,
-        ...(cap.agentModeOnly ? { agentModeOnly: true } : {}),
         ...(cap.affectsFlight ? { affectsFlight: true } : {}),
       };
     })

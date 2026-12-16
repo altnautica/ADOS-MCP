@@ -1,8 +1,8 @@
-// LanDirectPlane: talks to one agent over its native surfaces on the LAN. Reads
-// go to the ados-control REST on :8080 with the X-ADOS-Key header (when paired).
-// This is agent-mode's plane — the drone-direct pathway. The write verbs and the
-// state-socket / MAVLink-WS streaming are added with their phases; this module
-// holds the REST client and the full read surface.
+// LanDirectPlane: talks to one agent over its native surfaces, on the LAN or the
+// operator's tailnet. Reads go to the ados-control REST (`http://<host>:8080` for
+// a bare host, or the given base such as a tailnet `https://<node>.<tailnet>.ts.net`)
+// with the X-ADOS-Key header (when paired). This is agent-mode's plane — the
+// drone-direct pathway; this module holds the REST client and the full surface.
 
 import { GateError } from "../gate/errors.js";
 import { logger } from "../util/logger.js";
@@ -23,7 +23,6 @@ import {
 } from "./agent-api.generated.js";
 import type {
   CommandOutcome,
-  CredentialPrincipal,
   FirmwareHint,
   NodeRef,
   NodeStatus,
@@ -35,7 +34,8 @@ import type {
 } from "./platform-plane.js";
 
 export interface LanDirectConfig {
-  /** Agent host: a bare hostname/IP (defaults to http://<host>:8080), or a full URL. */
+  /** Agent host: a bare hostname/IP (defaults to http://<host>:8080), or a full
+   * http(s) URL such as a tailnet `https://<node>.<tailnet>.ts.net`, kept as given. */
   host: string;
   /** The pairing api key, sent as X-ADOS-Key. Omitted when the agent is unpaired. */
   apiKey?: string;
@@ -174,12 +174,6 @@ export class LanDirectPlane implements PlatformPlane {
       () => null,
     );
     return status !== null && statusReportsSimulation(status);
-  }
-
-  async verifyCredential(_credential: string): Promise<CredentialPrincipal | null> {
-    // Agent-mode has no backend to verify a machine credential against; its auth
-    // is the self-contained token path, not this.
-    return null;
   }
 
   getStatus(_node: NodeRef): Promise<NodeStatus> {
@@ -369,9 +363,6 @@ export class LanDirectPlane implements PlatformPlane {
   getPairingInfo(_node: NodeRef): Promise<unknown> {
     return this.get(`/api/pairing/info`);
   }
-  generatePairingCode(_node: NodeRef): Promise<unknown> {
-    return this.get(`/api/pairing/code`);
-  }
   async claimPairing(_node: NodeRef, userId: string): Promise<CommandOutcome> {
     const body: ClaimRequest = { user_id: userId };
     return toOutcome(await this.post(AGENT_ROUTES.postPairingClaim.path, body));
@@ -476,7 +467,7 @@ export class LanDirectPlane implements PlatformPlane {
 /** Wrap a REST write response as a CommandOutcome. A transport failure throws a
  * GateError before this is reached, so arriving here means HTTP 2xx — but the
  * agent may report an in-body failure (`{ success: false }`) on a 2xx, so honor
- * that rather than reporting a failed command as completed (matches GcsPlane). */
+ * that rather than reporting a failed command as completed. */
 export function toOutcome(data: unknown): CommandOutcome {
   const obj = data && typeof data === "object" ? (data as Record<string, unknown>) : undefined;
   const message = obj && typeof obj.message === "string" ? (obj.message as string) : undefined;

@@ -13,7 +13,6 @@ import type { AuditSink } from "../src/audit/sink.js";
 import type { DesignateBody } from "../src/plane/agent-api.generated.js";
 import type {
   CommandOutcome,
-  CredentialPrincipal,
   FirmwareHint,
   NodeRef,
   NodeStatus,
@@ -41,15 +40,6 @@ export class FakePlane implements PlatformPlane {
   }
   async isSimulated(_node: NodeRef): Promise<boolean> {
     return this.simulated;
-  }
-  async verifyCredential(credential: string): Promise<CredentialPrincipal | null> {
-    if (credential === "revoked-cred") return null;
-    // A backend that returns a malformed principal (missing scopes) must fail closed.
-    if (credential === "malformed-cred") return { userId: "op-fake" } as unknown as CredentialPrincipal;
-    // "cred:read,admin" encodes the scopes for a test; default read+safe_write+admin.
-    const scopeStr = credential.split(":")[1];
-    const scopes = scopeStr ? scopeStr.split(",") : ["read", "safe_write", "admin"];
-    return { userId: "op-fake", scopes, allowedNodes: [] };
   }
   async getStatus(_node: NodeRef): Promise<NodeStatus> {
     return this.status;
@@ -148,9 +138,6 @@ export class FakePlane implements PlatformPlane {
   async getPairingInfo(_n: NodeRef): Promise<unknown> {
     return { paired: false, name: "fake", mdns_host: "fake.local" };
   }
-  async generatePairingCode(_n: NodeRef): Promise<unknown> {
-    return { code: "123-456" };
-  }
   async claimPairing(_n: NodeRef, _userId: string): Promise<CommandOutcome> {
     return { ok: true, status: "completed" };
   }
@@ -210,7 +197,6 @@ export function baseConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
   return {
     mode: "agent",
     agentHost: "127.0.0.1",
-    fleetEndpoint: "https://mcp.example/mcp",
     localDevSecret: TEST_SECRET,
     auditPath: join(tmpdir(), "ados-mcp-test-audit.ndjson"),
     transports: new Set(["http"]),
@@ -240,7 +226,7 @@ export async function mintLocalToken(claims: Partial<TokenClaims> = {}): Promise
   const key = await importHmacKey(TEST_SECRET);
   const full: TokenClaims = {
     tokenId: claims.tokenId ?? "tk-test",
-    operatorId: claims.operatorId ?? "cloud:usr_test",
+    operatorId: claims.operatorId ?? "op:usr_test",
     iss: claims.iss ?? "local",
     scopes: claims.scopes ?? (["read"] as ScopeGroup[]),
     allowedNodes: claims.allowedNodes ?? [],

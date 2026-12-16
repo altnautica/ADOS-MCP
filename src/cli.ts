@@ -1,12 +1,12 @@
 // Command-line parsing. Uses Node's built-in parseArgs (no dependency). The launch
-// shapes are `--target agent <host>` (one LAN drone), `--target local-fleet
-// <fleet.json>` (many LAN drones, no cloud), and `--target fleet` (the hosted
-// cloud relay).
+// shapes are `--target agent <host>` (one drone) and `--target local-fleet
+// <fleet.json>` (many drones). Both reach the drones directly, on the LAN or over
+// the operator's Tailscale tailnet.
 
 import { parseArgs } from "node:util";
 
 export interface CliArgs {
-  target: "agent" | "fleet" | "local-fleet";
+  target: "agent" | "local-fleet";
   host?: string;
   /** The local-fleet file path (positional after `--target local-fleet`). */
   fleetFile?: string;
@@ -15,11 +15,6 @@ export interface CliArgs {
   httpPort?: number;
   httpHost?: string;
   nodeId?: string;
-  /** The GCS backend to reach (fleet-mode): local | prod | a Convex url. */
-  gcs?: string;
-  convexUrl?: string;
-  mqttUrl?: string;
-  fleetEndpoint?: string;
   /** Override the local audit file path. */
   auditPath?: string;
   sim: boolean;
@@ -38,23 +33,18 @@ export interface CliArgs {
 const USAGE = `ados-mcp - Model Context Protocol server for the ADOS drone platform
 
 Usage:
-  ados-mcp --target agent <host> [options]              Connect to one drone on the LAN (local-first)
-  ados-mcp --target local-fleet <fleet.json> [options]  Connect to many LAN drones, no cloud
-  ados-mcp --target fleet --gcs prod [options]          Reach your fleet remotely via Mission Control (cloud)
+  ados-mcp --target agent <host> [options]              Connect to one drone (LAN host or tailnet URL)
+  ados-mcp --target local-fleet <fleet.json> [options]  Connect to many drones from a fleet file
 
 Options:
-  --target <agent|local-fleet|fleet>   Deployment mode (required)
+  --target <agent|local-fleet>   Deployment mode (required)
   --fleet-file <path>      The local-fleet file (default: ~/.ados/mcp/fleet.json; local-fleet)
-  --gcs <local|prod|url>   The GCS Convex backend to reach (fleet-mode)
-  --token <token>          The bearer for the launch principal: the operator
-                           machine credential (fleet-mode) or an agent token
+  --token <token>          An agent token for the launch principal (needed for a
+                           public host, or for the flight tier)
   --transport <mode>       auto | stdio | http | unix  (default: auto)
   --http-port <port>       Streamable HTTP port in agent-mode (default: 8091)
   --http-host <addr>       HTTP bind address (default: :: , or 127.0.0.1 with --trust-proxy)
   --node-id <id>           This node's device id (agent-mode)
-  --convex-url <url>       Explicit Convex deployment url (fleet-mode; --gcs is the shortcut)
-  --mqtt-url <url>         MQTT broker url for live streams (fleet-mode)
-  --fleet-endpoint <url>   Hosted endpoint name (fleet-mode)
   --audit-path <file>      Local audit file (default: ~/.ados/mcp/audit.ndjson)
   --sim                    Opt in to the SITL safety waiver (the server refuses
                            to start unless the target reports a simulated FC)
@@ -74,8 +64,7 @@ Options:
 Environment:
   ADOS_MCP_FLEET           The whole local-fleet inline as base64 (host+key per drone)
   ADOS_MCP_DISCOVER        Set to 1 to auto-adopt unpaired LAN drones (local-fleet)
-  ADOS_MCP_TOKEN           The bearer (the operator machine credential in fleet-mode)
-  ADOS_CONVEX_URL          Convex url (alternative to --convex-url / --gcs)
+  ADOS_MCP_TOKEN           An agent token (alternative to --token)
   ADOS_MCP_AUDIT_PATH      Local audit file (alternative to --audit-path)
   ADOS_MCP_HTTP_HOST       HTTP bind address (alternative to --http-host)
   ADOS_MCP_LOG_LEVEL       debug | info | warn | error  (default: info)
@@ -92,15 +81,11 @@ export function parseCli(argv: string[]): CliArgs {
     options: {
       target: { type: "string" },
       "fleet-file": { type: "string" },
-      gcs: { type: "string" },
       token: { type: "string" },
       transport: { type: "string", default: "auto" },
       "http-port": { type: "string" },
       "http-host": { type: "string" },
       "node-id": { type: "string" },
-      "convex-url": { type: "string" },
-      "mqtt-url": { type: "string" },
-      "fleet-endpoint": { type: "string" },
       "audit-path": { type: "string" },
       sim: { type: "boolean", default: false },
       "flight-enforced": { type: "boolean", default: false },
@@ -117,8 +102,8 @@ export function parseCli(argv: string[]): CliArgs {
   const transport = (values.transport as string) ?? "auto";
   const validTransports = ["auto", "stdio", "http", "unix"];
   if (!values.help && !values.version) {
-    if (target !== "agent" && target !== "fleet" && target !== "local-fleet") {
-      throw new Error("--target must be 'agent', 'local-fleet', or 'fleet'");
+    if (target !== "agent" && target !== "local-fleet") {
+      throw new Error("--target must be 'agent' or 'local-fleet'");
     }
     if (!validTransports.includes(transport)) {
       throw new Error(`--transport must be one of ${validTransports.join(", ")}`);
@@ -144,10 +129,6 @@ export function parseCli(argv: string[]): CliArgs {
     httpPort: values["http-port"] ? Number(values["http-port"]) : undefined,
     httpHost: values["http-host"] as string | undefined,
     nodeId: values["node-id"] as string | undefined,
-    gcs: values.gcs as string | undefined,
-    convexUrl: values["convex-url"] as string | undefined,
-    mqttUrl: values["mqtt-url"] as string | undefined,
-    fleetEndpoint: values["fleet-endpoint"] as string | undefined,
     auditPath: values["audit-path"] as string | undefined,
     sim: Boolean(values.sim),
     flightEnforced: Boolean(values["flight-enforced"]),

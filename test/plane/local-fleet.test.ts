@@ -18,11 +18,10 @@ function jsonResponse(body: unknown): Response {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("LocalFleetPlane", () => {
-  it("describes the fleet size and has no backend credential to verify", async () => {
+  it("describes the fleet size", () => {
     const plane = new LocalFleetPlane(NODES);
     expect(plane.mode).toBe("local-fleet");
     expect(plane.describe()).toEqual({ mode: "local-fleet", target: "2 LAN node(s)" });
-    expect(await plane.verifyCredential("anything")).toBeNull();
   });
 
   it("refuses a node that is not in the fleet file (no HTTP made)", async () => {

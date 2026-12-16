@@ -32,16 +32,16 @@ cat <<EOF
   Mission Control MCP tab has a guided wizard that fills in your drone's host and
   key:
 
-  # One drone on your LAN (its pairing key rides in the client env):
+  # One drone on your LAN or tailnet (its pairing key rides in the client env):
   claude mcp add ados -e ADOS_MCP_AGENT_KEY=<pairing-key> -- \\
     node "$ROOT/dist/index.js" --target agent <host>
 
-  # Many drones on your LAN (keys ride in the fleet file the wizard exports):
+  # Many drones (keys ride in the fleet file the wizard exports):
   claude mcp add ados -- node "$ROOT/dist/index.js" --target local-fleet ~/.ados/mcp/fleet.json
 
-  # Or reach your fleet from anywhere via the cloud (opt-in; mint a credential in the tab):
-  claude mcp add ados -e ADOS_MCP_TOKEN=<credential> -- \\
-    node "$ROOT/dist/index.js" --target fleet --gcs prod
+  # Away from the drones' network? Put this machine and the drones on one
+  # Tailscale tailnet and use the node's https://<node>.<tailnet>.ts.net address
+  # as <host>.
 
   Check it works, without a client:
   ADOS_MCP_AGENT_KEY=<pairing-key> node "$ROOT/dist/index.js" --target agent <host> --verify

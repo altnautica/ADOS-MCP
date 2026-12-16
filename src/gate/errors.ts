@@ -16,9 +16,6 @@ export type ErrorReason =
   | "path_out_of_scope"
   | "secret_read_required"
   | "rate_limited"
-  | "cloud_unavailable"
-  | "fleet_mode_only"
-  | "agent_mode_only"
   | "node_required"
   | "node_not_allowed"
   | "unknown_tool"
@@ -46,9 +43,6 @@ export const ADOS_CODE: Partial<Record<ErrorReason, number>> = {
   precondition_failed: 4030,
   ws_proxy_enforce_off: 4030,
   rate_limited: 4290,
-  cloud_unavailable: 4090,
-  fleet_mode_only: 4091,
-  agent_mode_only: 4092,
   node_required: 4400,
   node_not_allowed: 4403,
   unknown_tool: 4404,

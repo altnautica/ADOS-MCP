@@ -1,7 +1,7 @@
 {
   "version": "0.4.0",
   "mcpRevision": "2025-06-18",
-  "toolCount": 48,
+  "toolCount": 47,
   "tools": [
     {
       "name": "admin.agent.restart_supervisor",
@@ -9,7 +9,6 @@
       "scope": "flight",
       "safetyClass": "flight",
       "description": "Restart the agent supervisor and its whole service tree (confirm required).",
-      "agentModeOnly": true,
       "affectsFlight": true
     },
     {
@@ -17,72 +16,56 @@
       "group": "admin",
       "scope": "admin",
       "safetyClass": "admin",
-      "description": "Join a management Wi-Fi network.",
-      "agentModeOnly": true
+      "description": "Join a management Wi-Fi network."
     },
     {
       "name": "admin.network.wifi_leave",
       "group": "admin",
       "scope": "admin",
       "safetyClass": "admin",
-      "description": "Leave the current management Wi-Fi network.",
-      "agentModeOnly": true
+      "description": "Leave the current management Wi-Fi network."
     },
     {
       "name": "admin.node.rename",
       "group": "admin",
       "scope": "admin",
       "safetyClass": "admin",
-      "description": "Set the node's display name (shown in pairing and the fleet card). Not the OS hostname.",
-      "agentModeOnly": true
+      "description": "Set the node's display name (shown in pairing and the fleet card). Not the OS hostname."
     },
     {
       "name": "admin.pairing.claim",
       "group": "admin",
       "scope": "admin",
       "safetyClass": "admin",
-      "description": "Claim an unpaired node for an operator (LAN presence is the auth boundary).",
-      "agentModeOnly": true
-    },
-    {
-      "name": "admin.pairing.generate_code",
-      "group": "admin",
-      "scope": "admin",
-      "safetyClass": "admin",
-      "description": "Mint a fresh local pair code (while the node is unpaired).",
-      "agentModeOnly": true
+      "description": "Claim an unpaired node for an operator (LAN presence is the auth boundary)."
     },
     {
       "name": "admin.pairing.info",
       "group": "admin",
       "scope": "read",
       "safetyClass": "read",
-      "description": "Read the node's pairing status and reach info.",
-      "agentModeOnly": true
+      "description": "Read the node's pairing status and reach info."
     },
     {
       "name": "admin.pairing.unpair",
       "group": "admin",
       "scope": "admin",
       "safetyClass": "admin",
-      "description": "Release the node's pairing (invalidates credentials derived from the pairing key).",
-      "agentModeOnly": true
+      "description": "Release the node's pairing (invalidates credentials derived from the pairing key)."
     },
     {
       "name": "admin.wfb.channel",
       "group": "admin",
       "scope": "admin",
       "safetyClass": "admin",
-      "description": "Set the WFB radio channel (agent validates against its allowed set).",
-      "agentModeOnly": true
+      "description": "Set the WFB radio channel (agent validates against its allowed set)."
     },
     {
       "name": "admin.wfb.tx_power",
       "group": "admin",
       "scope": "admin",
       "safetyClass": "admin",
-      "description": "Set WFB TX power in dBm (agent clamps to its configured ceiling).",
-      "agentModeOnly": true
+      "description": "Set WFB TX power in dBm (agent clamps to its configured ceiling)."
     },
     {
       "name": "audit.query",
@@ -103,16 +86,14 @@
       "group": "config",
       "scope": "read",
       "safetyClass": "read",
-      "description": "Read the agent configuration document (secret-shaped fields redacted).",
-      "agentModeOnly": true
+      "description": "Read the agent configuration document (secret-shaped fields redacted)."
     },
     {
       "name": "config.set",
       "group": "config",
       "scope": "safe_write",
       "safetyClass": "safe_write",
-      "description": "Set one agent configuration value by dotted key (network paths escalate to admin and need confirm).",
-      "agentModeOnly": true
+      "description": "Set one agent configuration value by dotted key (network paths escalate to admin and need confirm)."
     },
     {
       "name": "fleet.list_nodes",
@@ -181,64 +162,56 @@
       "group": "nav",
       "scope": "read",
       "safetyClass": "read",
-      "description": "Read the navigation state: lidar pose and scan, navigation source, follow phase and range, and the live map session. Each kind is {ts_ms, age_ms, data} or null when nothing publishes it (drone-direct only).",
-      "agentModeOnly": true
+      "description": "Read the navigation state: lidar pose and scan, navigation source, follow phase and range, and the live map session. Each kind is {ts_ms, age_ms, data} or null when nothing publishes it (drone-direct only)."
     },
     {
       "name": "params.diff_from_default",
       "group": "params",
       "scope": "read",
       "safetyClass": "read",
-      "description": "List the parameters whose value differs from the firmware default.",
-      "agentModeOnly": true
+      "description": "List the parameters whose value differs from the firmware default."
     },
     {
       "name": "params.explain",
       "group": "params",
       "scope": "read",
       "safetyClass": "read",
-      "description": "Explain a parameter's meaning (metadata + the node's current value) without changing it.",
-      "agentModeOnly": true
+      "description": "Explain a parameter's meaning (metadata + the node's current value) without changing it."
     },
     {
       "name": "params.get",
       "group": "params",
       "scope": "read",
       "safetyClass": "read",
-      "description": "Read one flight-controller parameter with its decoded meaning and metadata.",
-      "agentModeOnly": true
+      "description": "Read one flight-controller parameter with its decoded meaning and metadata."
     },
     {
       "name": "params.optimize",
       "group": "params",
       "scope": "read",
       "safetyClass": "read",
-      "description": "Read-only tuning advisory. Reads every FC parameter joined with firmware metadata and returns deterministic, metadata-grounded observations plus the joined data for the model to reason over. Writes nothing; applying a change is params.set.",
-      "agentModeOnly": true
+      "description": "Read-only tuning advisory. Reads every FC parameter joined with firmware metadata and returns deterministic, metadata-grounded observations plus the joined data for the model to reason over. Writes nothing; applying a change is params.set."
     },
     {
       "name": "params.read_all",
       "group": "params",
       "scope": "read",
       "safetyClass": "read",
-      "description": "Read flight-controller parameters joined with firmware metadata (meaning, range, default). Filter with prefix or search; large sets are paged by limit.",
-      "agentModeOnly": true
+      "description": "Read flight-controller parameters joined with firmware metadata (meaning, range, default). Filter with prefix or search; large sets are paged by limit."
     },
     {
       "name": "params.set",
       "group": "params",
       "scope": "admin",
       "safetyClass": "admin",
-      "description": "Set one flight-controller parameter to a numeric value (confirm required; flight-critical names need the flight scope and a signed confirm).",
-      "agentModeOnly": true
+      "description": "Set one flight-controller parameter to a numeric value (confirm required; flight-critical names need the flight scope and a signed confirm)."
     },
     {
       "name": "plugins.config",
       "group": "plugins",
       "scope": "safe_write",
       "safetyClass": "safe_write",
-      "description": "Set one plugin configuration value (scope drone|global).",
-      "agentModeOnly": true
+      "description": "Set one plugin configuration value (scope drone|global)."
     },
     {
       "name": "plugins.disable",
@@ -259,24 +232,21 @@
       "group": "plugins",
       "scope": "read",
       "safetyClass": "read",
-      "description": "Read one installed plugin's detail and manifest.",
-      "agentModeOnly": true
+      "description": "Read one installed plugin's detail and manifest."
     },
     {
       "name": "plugins.install",
       "group": "plugins",
       "scope": "admin",
       "safetyClass": "admin",
-      "description": "Install a plugin from a signed archive url with a sha256 pin (confirm required).",
-      "agentModeOnly": true
+      "description": "Install a plugin from a signed archive url with a sha256 pin (confirm required)."
     },
     {
       "name": "plugins.list",
       "group": "plugins",
       "scope": "read",
       "safetyClass": "read",
-      "description": "List installed plugins on the node.",
-      "agentModeOnly": true
+      "description": "List installed plugins on the node."
     },
     {
       "name": "plugins.remove",
@@ -354,7 +324,6 @@
       "scope": "flight",
       "safetyClass": "flight",
       "description": "Lock a camera's tracker onto a box (normalized 0..1 frame coordinates). An active follow retargets to it, so this requires the flight scope + confirm/sim.",
-      "agentModeOnly": true,
       "affectsFlight": true
     },
     {
@@ -362,8 +331,7 @@
       "group": "vision",
       "scope": "read",
       "safetyClass": "read",
-      "description": "Read the latest detection batch per camera: boxes, labels, confidence, and track ids (drone-direct only).",
-      "agentModeOnly": true
+      "description": "Read the latest detection batch per camera: boxes, labels, confidence, and track ids (drone-direct only)."
     },
     {
       "name": "vision.status",

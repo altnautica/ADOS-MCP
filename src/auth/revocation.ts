@@ -2,9 +2,8 @@
 //   - Bulk revoke is the HKDF salt fold in issuers.ts (rotating the agent's
 //     mcp_token_salt or re-pairing changes the derived key, so every prior
 //     agent token stops verifying). That happens outside this module.
-//   - Single revoke is a small denylist of tokenIds that survives reboot. In
-//     agent-mode it is a 0600 JSON file; in fleet-mode the hosted server flips
-//     a `revoked` flag on the issuance row and pushes it here.
+//   - Single revoke is a small 0600 JSON denylist of tokenIds that survives
+//     reboot.
 //
 // A revoked token fails on its next call.
 
@@ -26,7 +25,7 @@ export class DenylistRevocation implements RevocationSource {
     return this.ids.has(tokenId);
   }
 
-  /** Add a tokenId at runtime (a fleet-mode push, or a local revoke). */
+  /** Add a tokenId at runtime (a local revoke). */
   revoke(tokenId: string): void {
     this.ids.add(tokenId);
   }

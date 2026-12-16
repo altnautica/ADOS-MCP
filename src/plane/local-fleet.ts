@@ -1,13 +1,12 @@
 // LocalFleetPlane: the LOCAL-FIRST multi-drone plane. It composes one
-// LanDirectPlane per LAN-paired drone — each with its own host + X-ADOS-Key — so
-// an AI client reaches a WHOLE fleet directly over the LAN with no cloud, no
-// login, and no relay. The fleet is the operator-exported list of drones already
-// paired in Mission Control (local-nodes-store), read from a fleet file. Every
-// per-node call carries that node's pairing key; listNodes fans out with honest
-// online/offline; every other verb delegates to the target node's client, which
-// keeps the full rich agent-mode surface (params/config/plugins/admin) for each
-// node. This closes the gap where multi-node reach previously existed only over
-// the cloud relay.
+// LanDirectPlane per paired drone — each with its own host + X-ADOS-Key — so an
+// AI client reaches a WHOLE fleet directly over the LAN or the operator's tailnet
+// with no login and no relay. The fleet is the operator-exported list of drones
+// already paired in Mission Control (local-nodes-store), read from a fleet file.
+// Every per-node call carries that node's pairing key; listNodes fans out with
+// honest online/offline; every other verb delegates to the target node's client,
+// which keeps the full rich agent-mode surface (params/config/plugins/admin) for
+// each node.
 
 import { GateError } from "../gate/errors.js";
 import { LanDirectPlane } from "./lan-direct.js";
@@ -15,7 +14,6 @@ import type { FleetNode } from "../config.js";
 import type { DesignateBody, StatusFull } from "./agent-api.generated.js";
 import type {
   CommandOutcome,
-  CredentialPrincipal,
   FirmwareHint,
   NodeRef,
   NodeStatus,
@@ -74,12 +72,6 @@ export class LocalFleetPlane implements PlatformPlane {
       detail: down > 0 ? `${up}/${this.clients.size} nodes reachable` : undefined,
       target,
     };
-  }
-
-  // No backend to verify a machine credential against — local-fleet auth is the
-  // on-box stdio principal; each node's own pairing key authorizes its data path.
-  verifyCredential(_credential: string): Promise<CredentialPrincipal | null> {
-    return Promise.resolve(null);
   }
 
   // Honest per-node enumeration: probe every configured node in parallel and mark
@@ -215,9 +207,6 @@ export class LocalFleetPlane implements PlatformPlane {
   }
   getPairingInfo(n: NodeRef): Promise<unknown> {
     return this.via(n, (c) => c.getPairingInfo(n));
-  }
-  generatePairingCode(n: NodeRef): Promise<unknown> {
-    return this.via(n, (c) => c.generatePairingCode(n));
   }
   claimPairing(n: NodeRef, userId: string): Promise<CommandOutcome> {
     return this.via(n, (c) => c.claimPairing(n, userId));

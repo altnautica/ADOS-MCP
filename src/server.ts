@@ -30,7 +30,6 @@ import { StderrAuditSink, MultiAuditSink, type AuditSink } from "./audit/sink.js
 import type { ActivityFeedSink } from "./audit/activity-sink.js";
 import { LanDirectPlane } from "./plane/lan-direct.js";
 import { LocalFleetPlane } from "./plane/local-fleet.js";
-import { GcsPlane } from "./plane/gcs-plane.js";
 import type { PlaneHealth, PlatformPlane } from "./plane/platform-plane.js";
 import type { ServerConfig } from "./config.js";
 import { MCP_SPEC_REVISION, SERVER_NAME, SERVER_VERSION } from "./version.js";
@@ -82,14 +81,7 @@ export class ServerCore {
             host: config.agentHost,
             ...(config.agentApiKey ? { apiKey: config.agentApiKey } : {}),
           })
-        : config.mode === "local-fleet"
-          ? new LocalFleetPlane(config.fleetNodes ?? [])
-          : new GcsPlane({
-            ...(config.convexUrl ? { convexUrl: config.convexUrl } : {}),
-            ...(config.credential ? { credential: config.credential } : {}),
-            ...(config.mqttUrl ? { mqttUrl: config.mqttUrl } : {}),
-            endpoint: config.fleetEndpoint,
-          }));
+        : new LocalFleetPlane(config.fleetNodes ?? []));
 
     this.audit =
       opts.auditSink ?? new MultiAuditSink([new StderrAuditSink(), ...(opts.extraAuditSinks ?? [])]);
@@ -107,7 +99,6 @@ export class ServerCore {
     this.pipelineConfig = {
       planeMode: config.mode,
       ...(config.nodeId ? { nodeId: config.nodeId } : {}),
-      ...(config.credential ? { credential: config.credential } : {}),
       ...(config.fleetNodes ? { localFleetNodes: config.fleetNodes.map((n) => n.deviceId) } : {}),
       flightEnforced: config.flightEnforced,
       sim: false,
@@ -162,12 +153,9 @@ export class ServerCore {
   }
 
   private buildResolver(): SecretResolver {
-    // The self-contained-token resolver serves the agent (LAN) and local (dev)
-    // issuers. Fleet-mode does NOT use a self-contained cloud token: its bearer
-    // is the opaque machine credential, verified by the plane against the backend
-    // in the pipeline's fleet-mode auth path. The agent/local issuers are wired
-    // only when a pairing key / local dev secret is present (a dev convenience);
-    // in production fleet-mode neither is set, so no self-contained token verifies.
+    // The self-contained-token resolver serves the agent (pairing-key derived)
+    // and local (dev) issuers. Each is wired only when its pairing key / local
+    // dev secret is present; with neither, no self-contained token verifies.
     return makeResolver({
       ...(this.config.pairingKey
         ? {
@@ -253,7 +241,7 @@ export class ServerCore {
     const info = this.info();
     return {
       // 200 means the registries are up AND the bound plane responds; a down plane
-      // (backend/credential unreachable) is NOT ok, so an LB stops routing reads to
+      // (agent unreachable) is NOT ok, so an LB stops routing reads to
       // a server that would fail every call rather than seeing a misleading 200.
       ok: auditHealthy && plane.ok,
       degraded: !plane.ok,

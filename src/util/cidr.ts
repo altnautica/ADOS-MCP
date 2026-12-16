@@ -36,22 +36,24 @@ function matchIpv4Cidr(ip: string, cidr: string): boolean {
   return (ipInt & mask) === (baseInt & mask);
 }
 
-// Private / mDNS / loopback ranges — "the LAN". Mirrors the GCS SSRF whitelist
-// (ADOSMissionControlGCS/src/lib/agent/host-validation.ts) so the connector's on-box
-// trust boundary and the GCS proxy agree on what counts as a local target.
+// Private / mDNS / loopback ranges — "the LAN" — plus the operator's Tailscale
+// tailnet (100.64.0.0/10 addresses and MagicDNS `.ts.net` names). Mirrors the GCS
+// host validation (ADOSMissionControlGCS/src/lib/agent/host-validation.ts) so the
+// connector's trust boundary and the GCS agree on what counts as a local target.
 const PRIVATE_V4 = [
   /^10\./,
   /^192\.168\./,
   /^172\.(1[6-9]|2\d|3[01])\./,
   /^127\./,
   /^169\.254\./, // link-local
+  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./, // 100.64.0.0/10 (Tailscale)
 ];
 
 /**
- * True when a target host points at a private / mDNS / loopback address — the LAN,
+ * True when a target host points at a private / mDNS / loopback / tailnet address,
  * where local presence is the credential and the drone's own pairing key authorizes
  * the data path. A public/routable host returns false (so it still requires a token).
- * Accepts a bare host, a `host:port` pair, or an `http://host:port/…` URL. Fails
+ * Accepts a bare host, a `host:port` pair, or an `http(s)://host:port/…` URL. Fails
  * closed: an unparseable input returns false.
  */
 export function isPrivateOrLocalHost(input: string): boolean {
@@ -71,10 +73,15 @@ export function isPrivateOrLocalHost(input: string): boolean {
   if (!host) return false;
   if (host === "localhost" || host === "::1" || host === "0.0.0.0") return true;
   if (host.endsWith(".local")) return true;
-  if (PRIVATE_V4.some((re) => re.test(host))) return true;
-  // IPv6 ULA (fc00::/7) + link-local (fe80::/10)
-  if (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true;
-  return false;
+  // Tailscale MagicDNS name (<node>.<tailnet>.ts.net); needs a label before it.
+  if (host.endsWith(".ts.net") && host.length > ".ts.net".length) return true;
+  // The address ranges apply to literals only, so a DNS name such as
+  // `10.example.com` or `fd.example.com` is never mistaken for a private address.
+  if (ipv4ToInt(host) !== null) return PRIVATE_V4.some((re) => re.test(host));
+  if (!host.includes(":")) return false;
+  // IPv6 ULA (fc00::/7, which holds Tailscale's fd7a:115c:a1e0::/48) + link-local
+  // (fe80::/10)
+  return host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:");
 }
 
 /** True when `ip` is permitted by the CIDR list (loopback always allowed). */

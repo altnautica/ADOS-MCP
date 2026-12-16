@@ -28,8 +28,8 @@ export interface RouteCapEntry {
   /**
    * True when the tool is fleet-wide / node-agnostic: it targets no single node
    * (fleet.list_nodes enumerates the operator's fleet; audit.* reads the local
-   * audit). Such tools skip the per-node targeting gate, which in fleet-mode
-   * would otherwise reject them for having no `node` argument.
+   * audit). Such tools skip the per-node targeting gate, which in local-fleet
+   * mode would otherwise reject them for having no `node` argument.
    */
   fleetWide?: boolean;
   /**
@@ -39,14 +39,6 @@ export interface RouteCapEntry {
    * are never exposed to a token without the flight scope.
    */
   affectsFlight?: boolean;
-  /**
-   * True when the tool can only be served over the drone-direct (agent) reach —
-   * the GCS relay vocabulary has no synchronous parameter/config read/write, no
-   * plugin install, no plugin-config set, no supervisor restart. Such a tool is
-   * hidden from tools/list and refused with `agent_mode_only` in fleet-mode, so a
-   * fleet-mode client never sees a tool that would always return not_supported.
-   */
-  agentModeOnly?: boolean;
 }
 
 const R = (
@@ -75,49 +67,43 @@ export const ROUTE_CAPABILITY_TABLE: readonly RouteCapEntry[] = [
   // telemetry.* (read)
   R("telemetry.snapshot", "read", "telemetry.read"),
   R("telemetry.subscribe", "read", "telemetry.read"),
-  // params.* (read + gated write) — the FC parameter surface is not on the GCS
-  // relay, so these are drone-direct-only (agentModeOnly).
-  R("params.read_all", "read", "telemetry.read", { agentModeOnly: true }),
-  R("params.get", "read", "telemetry.read", { agentModeOnly: true }),
-  R("params.explain", "read", "telemetry.read", { agentModeOnly: true }),
-  R("params.diff_from_default", "read", "telemetry.read", { agentModeOnly: true }),
-  R("params.optimize", "read", "telemetry.read", { agentModeOnly: true }),
-  R("params.set", "admin", "config.set", { escalates: true, agentModeOnly: true }),
-  R("params.reset_all", "destructive", "params.reset_all", { agentModeOnly: true }),
-  // config.* (read + gated write) — /api/config is drone-direct-only.
-  R("config.get", "read", "config.get", { secretPossible: true, agentModeOnly: true }),
-  R("config.set", "safe_write", "config.set", { escalates: true, agentModeOnly: true }),
+  // params.* (read + gated write)
+  R("params.read_all", "read", "telemetry.read"),
+  R("params.get", "read", "telemetry.read"),
+  R("params.explain", "read", "telemetry.read"),
+  R("params.diff_from_default", "read", "telemetry.read"),
+  R("params.optimize", "read", "telemetry.read"),
+  R("params.set", "admin", "config.set", { escalates: true }),
+  R("params.reset_all", "destructive", "params.reset_all"),
+  // config.* (read + gated write)
+  R("config.get", "read", "config.get", { secretPossible: true }),
+  R("config.set", "safe_write", "config.set", { escalates: true }),
   // services.* (read + gated write)
   R("services.list", "read", "telemetry.read"),
   R("services.restart", "admin", "process.spawn", { escalates: true }),
   // admin.* / platform.*
-  R("admin.node.rename", "admin", "process.spawn", { agentModeOnly: true }),
-  R("admin.agent.update", "admin", "process.spawn", { agentModeOnly: true }),
+  R("admin.node.rename", "admin", "process.spawn"),
+  R("admin.agent.update", "admin", "process.spawn"),
   // Restarting the supervisor cycles the whole service tree, including the
   // armed-critical MAVLink router and video units, so it carries the same flight
   // gate that services.restart escalates those units to (never a plain admin
   // confirm-only path to a more-destructive action).
-  R("admin.agent.restart_supervisor", "flight", "process.spawn", {
-    affectsFlight: true,
-    agentModeOnly: true,
-  }),
-  R("admin.pairing.info", "read", "telemetry.read", { agentModeOnly: true }),
-  R("admin.pairing.generate_code", "admin", "config.set.network", { agentModeOnly: true }),
-  R("admin.pairing.claim", "admin", "config.set.network", { agentModeOnly: true }),
-  R("admin.pairing.unpair", "admin", "config.set.network", { agentModeOnly: true }),
-  R("admin.wfb.channel", "admin", "network.outbound", { agentModeOnly: true }),
-  R("admin.wfb.tx_power", "admin", "network.outbound", { agentModeOnly: true }),
-  R("admin.network.wifi_join", "admin", "network.outbound", { agentModeOnly: true }),
-  R("admin.network.wifi_leave", "admin", "network.outbound", { agentModeOnly: true }),
-  // plugins.* — enable/disable/remove ride the relay; list/info (live plugin
-  // state) and install/config are drone-direct-only.
-  R("plugins.list", "read", "telemetry.read", { agentModeOnly: true }),
-  R("plugins.info", "read", "telemetry.read", { agentModeOnly: true }),
-  R("plugins.install", "admin", "process.spawn", { agentModeOnly: true }),
+  R("admin.agent.restart_supervisor", "flight", "process.spawn", { affectsFlight: true }),
+  R("admin.pairing.info", "read", "telemetry.read"),
+  R("admin.pairing.claim", "admin", "config.set.network"),
+  R("admin.pairing.unpair", "admin", "config.set.network"),
+  R("admin.wfb.channel", "admin", "network.outbound"),
+  R("admin.wfb.tx_power", "admin", "network.outbound"),
+  R("admin.network.wifi_join", "admin", "network.outbound"),
+  R("admin.network.wifi_leave", "admin", "network.outbound"),
+  // plugins.*
+  R("plugins.list", "read", "telemetry.read"),
+  R("plugins.info", "read", "telemetry.read"),
+  R("plugins.install", "admin", "process.spawn"),
   R("plugins.enable", "admin", "process.spawn"),
   R("plugins.disable", "admin", "process.spawn"),
   R("plugins.remove", "admin", "process.spawn"),
-  R("plugins.config", "safe_write", "config.set", { agentModeOnly: true }),
+  R("plugins.config", "safe_write", "config.set"),
   // flight.* (gated, off by default)
   R("flight.arm", "flight", "vehicle.command", { affectsFlight: true }),
   R("flight.disarm", "flight", "vehicle.command", { affectsFlight: true }),
@@ -136,12 +122,11 @@ export const ROUTE_CAPABILITY_TABLE: readonly RouteCapEntry[] = [
   R("vision.status", "read", "perception.read"),
   R("vision.detector_get", "read", "perception.read"),
   R("vision.detector_set", "safe_write", "vision.model.register"),
-  // Live detections and the navigation status are host routes on the agent;
-  // the GCS relay carries neither, so they are drone-direct-only.
-  R("vision.detections", "read", "perception.read", { agentModeOnly: true }),
-  R("nav.status", "read", "telemetry.read", { agentModeOnly: true }),
+  // Live detections and the navigation status are host routes on the agent.
+  R("vision.detections", "read", "perception.read"),
+  R("nav.status", "read", "telemetry.read"),
   // Retargeting the tracker steers an active follow toward the new lock.
-  R("vision.designate", "flight", "vision.track.designate", { affectsFlight: true, agentModeOnly: true }),
+  R("vision.designate", "flight", "vision.track.designate", { affectsFlight: true }),
   // video.* (read, url handoff)
   R("video.live_url", "read", "telemetry.read"),
   R("video.snapshot", "safe_write", "video.snapshot"),
@@ -149,7 +134,7 @@ export const ROUTE_CAPABILITY_TABLE: readonly RouteCapEntry[] = [
   R("files.list", "read", "telemetry.read"),
   R("files.read", "read", "telemetry.read", { secretPossible: true }),
   R("files.write", "admin", "process.spawn"),
-  // fleet.* (fleet-mode; enumeration is node-agnostic, target takes a node)
+  // fleet.* (enumeration is node-agnostic, target takes a node)
   R("fleet.list_nodes", "read", "telemetry.read", { fleetWide: true }),
   R("fleet.search", "read", "telemetry.read", { fleetWide: true }),
   R("fleet.target", "read", "telemetry.read"),

@@ -165,9 +165,6 @@ function registerOne(reg: ToolRegistry, tool: DiscoveredPluginTool): void {
     capability: PLUGIN_TOOL_CAPABILITY,
     safetyClass,
     affectsFlight,
-    // A plugin tool invokes over the agent's per-plugin socket; the GCS relay
-    // has no such reach, so it is hidden in fleet-mode rather than always failing.
-    agentModeOnly: true,
   };
   registerDynamicRouteCap(entry);
   reg.register({

@@ -6,10 +6,7 @@
 //     HKDF-SHA256 under a domain-separation label DISTINCT from the plugin
 //     capability token's, so a plugin token can never verify as an MCP token.
 //   - local            -> a dev secret; the node claim check is skipped.
-//   - cloud:<userId>   -> retained only to cleanly REJECT a legacy fleet HMAC
-//     token: fleet-mode now authenticates with an opaque machine credential
-//     verified against the backend (see gate/pipeline authenticateCredential),
-//     not a self-contained HMAC token, so no cloud backend is wired here.
+// Any other issuer family is rejected.
 //
 // The HKDF mechanism mirrors the platform's agent-token derivation; only the
 // label differs. The single-HMAC ws-ticket / dashboard-session tokens use a
@@ -22,7 +19,7 @@ import { utf8 } from "../util/base64.js";
 // GCS mints tokens with, so a token minted there verifies here byte-for-byte.
 const subtle = globalThis.crypto.subtle;
 
-export type IssuerKind = "cloud" | "agent" | "local";
+export type IssuerKind = "agent" | "local";
 
 export interface IssuerRef {
   kind: IssuerKind;
@@ -37,7 +34,6 @@ export class TokenInvalid extends Error {
 }
 
 export function classifyIssuer(iss: string): IssuerRef {
-  if (iss.startsWith("cloud:")) return { kind: "cloud", subject: iss.slice(6) };
   if (iss.startsWith("agent:")) return { kind: "agent", subject: iss.slice(6) };
   if (iss === "local") return { kind: "local", subject: "" };
   throw new TokenInvalid(`unknown issuer: ${iss}`);
@@ -91,10 +87,8 @@ export async function deriveAgentTokenSecret(
 }
 
 /**
- * Resolves the candidate verify keys for a token, by issuer family. More than
- * one key supports secret rotation: the cloud issuer returns the current AND the
- * previous operator secret, so a token minted just before a rotation still
- * verifies until it expires. The verifier accepts the token if any key matches.
+ * Resolves the candidate verify keys for a token, by issuer family. The verifier
+ * accepts the token if any returned key matches.
  */
 export type SecretResolver = (ref: IssuerRef) => Promise<CryptoKey[]>;
 
@@ -105,7 +99,6 @@ export type SecretResolver = (ref: IssuerRef) => Promise<CryptoKey[]>;
  */
 export function makeResolver(backends: {
   agent?: { pairingKey: string; revocationSalt?: Uint8Array };
-  cloud?: (userId: string) => Promise<Uint8Array[] | null>;
   local?: Uint8Array;
 }): SecretResolver {
   return async (ref) => {
@@ -115,14 +108,6 @@ export function makeResolver(backends: {
         return [
           await deriveAgentTokenSecret(backends.agent.pairingKey, backends.agent.revocationSalt),
         ];
-      }
-      case "cloud": {
-        if (!backends.cloud) throw new TokenInvalid("cloud issuer not supported by this server");
-        const secrets = await backends.cloud(ref.subject);
-        if (!secrets || secrets.length === 0) {
-          throw new TokenInvalid(`no operator secret for ${ref.subject}`);
-        }
-        return Promise.all(secrets.map((s) => importHmacKey(s)));
       }
       case "local": {
         if (!backends.local) throw new TokenInvalid("local issuer not supported by this server");

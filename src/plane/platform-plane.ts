@@ -1,24 +1,17 @@
 // The PlatformPlane abstraction. Tool handlers call this interface, never a
 // concrete plane. At launch, --target binds one of two adapters (LanDirectPlane
-// for agent-mode, GcsPlane for fleet-mode) and every handler runs unchanged
-// against whichever is bound.
-//
-// The interface grows one method per platform verb as the phases land, so at
-// every commit every declared method is implemented on both adapters. This
-// module holds the read surface; the write verbs are added with the admin and
-// flight planes. Where a plane genuinely cannot serve a read (params are not in
-// the GCS relay vocabulary), the method throws a typed `not_supported` GateError
-// naming the reach that does serve it — an honest capability limit, never a stub
-// nor a fabricated reading.
+// for agent-mode, LocalFleetPlane for local-fleet mode) and every handler runs
+// unchanged against whichever is bound. Both reach the drones directly, over the
+// LAN or the operator's tailnet.
 
 import type { DesignateBody, StatusFull } from "./agent-api.generated.js";
 
-// "agent" = one LAN drone (LanDirectPlane); "local-fleet" = many LAN drones
-// (LocalFleetPlane, no cloud); "fleet" = the hosted cloud relay (GcsPlane).
-export type PlaneMode = "agent" | "fleet" | "local-fleet";
+// "agent" = one drone (LanDirectPlane); "local-fleet" = many drones, each with
+// its own host + pairing key (LocalFleetPlane).
+export type PlaneMode = "agent" | "local-fleet";
 
 /** Targeting primitive. In agent-mode it resolves to the one bound host; in
- * fleet-mode it names a device. A bare string is a hostname or deviceId. */
+ * local-fleet mode it names a device. A bare string is a hostname or deviceId. */
 export type NodeRef = string;
 
 export interface PlaneHealth {
@@ -32,7 +25,7 @@ export interface PlaneHealth {
 /**
  * A status document passed through as the platform returns it: an agent route
  * body the agent declares no type for (its `AGENT_ROUTES` entry has a null
- * `response`), or in fleet-mode the cloud relay's status row. Bodies the agent
+ * `response`). Bodies the agent
  * does type use the generated types (`agent-api.generated.ts`) instead.
  */
 export type NodeStatus = Record<string, unknown>;
@@ -46,29 +39,14 @@ export interface ParamEntry {
 }
 
 /**
- * The outcome of a write/command. In fleet-mode it is the terminal state of the
- * async relay round-trip (enqueue then poll the ack); in agent-mode it is the
- * direct REST response. `ok` is true only on a successful completion.
+ * The outcome of a write/command: the agent's direct REST response. `ok` is true
+ * only on a successful completion.
  */
 export interface CommandOutcome {
   ok: boolean;
   status: "completed" | "failed" | "queued" | "timeout";
   message?: string;
   data?: unknown;
-  /** The relay command id, in fleet-mode, for correlation. */
-  commandId?: string;
-}
-
-/**
- * The principal a fleet-mode credential resolves to. In fleet-mode the bearer is
- * an opaque machine credential the GCS minted; the plane verifies it against the
- * backend and returns the operator it belongs to and the scopes + node allowlist
- * it carries. `null` means the credential is invalid, revoked, or expired.
- */
-export interface CredentialPrincipal {
-  userId: string;
-  scopes: string[];
-  allowedNodes: string[];
 }
 
 /** A firmware hint so the reader can pick the right parameter-metadata snapshot. */
@@ -116,18 +94,11 @@ export interface PlatformPlane {
    */
   isSimulated(node: NodeRef): Promise<boolean>;
 
-  /**
-   * Verify a fleet-mode machine credential against the backend, returning its
-   * principal or null. Agent-mode planes (no backend) return null; agent-mode
-   * auth is the self-contained token path, not this.
-   */
-  verifyCredential(credential: string): Promise<CredentialPrincipal | null>;
-
   /** Read the consolidated status for a node. */
   getStatus(node: NodeRef): Promise<NodeStatus>;
 
   /** Read the fuller status document (more fields than getStatus): the agent's
-   * typed `/api/status/full` body in agent-mode, the cloud row in fleet-mode. */
+   * typed `/api/status/full` body. */
   getStatusFull(node: NodeRef): Promise<StatusFull | NodeStatus>;
 
   /** Read the host resource snapshot (cpu / memory / disk / temperature). */
@@ -163,11 +134,10 @@ export interface PlatformPlane {
   /** A firmware hint for the parameter-metadata join. */
   firmwareHint(node: NodeRef): Promise<FirmwareHint>;
 
-  /** List the nodes this plane reaches (one in agent-mode; the fleet otherwise). */
+  /** List the nodes this plane reaches (one in agent-mode; every fleet node in local-fleet). */
   listNodes(): Promise<NodeSummary[]>;
 
-  // --- Admin / ecosystem writes (P2). A plane that cannot serve one over its
-  // reach throws a typed not_supported naming the reach that can. ---
+  // --- Admin / ecosystem writes ---
 
   /** Restart one supervised service by unit name. */
   restartService(node: NodeRef, unit: string): Promise<CommandOutcome>;
@@ -205,9 +175,8 @@ export interface PlatformPlane {
   getPluginInfo(node: NodeRef, id: string): Promise<unknown>;
 
   /**
-   * Run one of a plugin's declared MCP tools and return its result. Drone-direct
-   * only (the GCS relay has no synchronous plugin-tool invocation), so the GCS
-   * plane throws `not_supported`.
+   * Run one of a plugin's declared MCP tools and return its result, over the
+   * agent's per-plugin socket.
    */
   invokePluginTool(
     node: NodeRef,
@@ -219,15 +188,13 @@ export interface PlatformPlane {
   /** Query agent logs (optional level filter, bounded count). */
   queryLogs(node: NodeRef, opts?: { level?: string; limit?: number }): Promise<unknown>;
 
-  // --- Node / platform administration (P2, drone-direct only) ---
+  // --- Node / platform administration ---
 
   /** Set the node's display name (the name shown in pairing + the fleet card).
    * NOT the OS hostname — that is fixed at install time. */
   renameNode(node: NodeRef, name: string): Promise<CommandOutcome>;
   /** Read the node's pairing status + reach info. */
   getPairingInfo(node: NodeRef): Promise<unknown>;
-  /** Mint a fresh local pair code (while unpaired). */
-  generatePairingCode(node: NodeRef): Promise<unknown>;
   /** Claim an unpaired agent for an operator (LAN presence is the auth boundary). */
   claimPairing(node: NodeRef, userId: string): Promise<CommandOutcome>;
   /** Release the pairing (invalidates credentials derived from the pairing key). */
@@ -241,7 +208,7 @@ export interface PlatformPlane {
   /** Leave the current management Wi-Fi. */
   leaveWifi(node: NodeRef): Promise<CommandOutcome>;
 
-  // --- Flight (P4, gated: flight scope + operator-present/signed-confirm/sim) ---
+  // --- Flight (gated: flight scope + operator-present/signed-confirm/sim) ---
 
   /**
    * Send one high-level flight command to the FC and return the correlated

@@ -16,7 +16,7 @@ export interface TokenClaims {
   tokenId: string;
   /** Who minted it. Ties every call to a human in the audit log. */
   operatorId: string;
-  /** Issuer family plus subject: "cloud:<userId>" | "agent:<deviceId>" | "local". */
+  /** Issuer family plus subject: "agent:<deviceId>" | "local". */
   iss: string;
   /** Scope groups this token holds. Frozen at mint. */
   scopes: ScopeGroup[];

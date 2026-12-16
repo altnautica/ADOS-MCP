@@ -4,7 +4,7 @@
 // handler runs without passing it, and every call (allowed or denied) produces
 // exactly one audit event.
 
-import { createHash, timingSafeEqual, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { verifyToken, type TokenClaims } from "../auth/token.js";
 import { classifyIssuer, type SecretResolver } from "../auth/issuers.js";
 import { routeCapFor, type RouteCapEntry } from "../auth/route-capability.js";
@@ -37,21 +37,12 @@ export interface AuthContext {
   plane: AuditPlane;
   onBox: boolean;
   sourceIp?: string;
-  /**
-   * True when the backend independently gates node ownership (a fleet-mode
-   * machine credential). Such a principal's empty `allowedNodes` means "any node
-   * the operator owns" — the backend rejects a non-owned node — rather than the
-   * fail-closed "no nodes" a self-contained fleet token's empty list means.
-   */
-  backendGated?: boolean;
 }
 
 export interface PipelineConfig {
   planeMode: PlaneMode;
   /** This node's id in agent-mode (the implicit target). */
   nodeId?: string;
-  /** The operator machine credential the server was launched with (fleet-mode). */
-  credential?: string;
   /** The device ids in the local-fleet file (local-fleet mode). A target must be
    * one of these; the operator owns every node in their own fleet file. */
   localFleetNodes?: string[];
@@ -152,11 +143,6 @@ export class GatePipeline {
 
   /** Verify a bearer token into an auth context. Throws GateError on any failure. */
   async authenticateBearer(token: string, sourceIp?: string): Promise<AuthContext> {
-    // Fleet-mode: the bearer is the opaque operator machine credential (not a
-    // dot-delimited HMAC token). It is verified against the backend by the plane.
-    if (this.deps.config.planeMode === "fleet" && isMachineCredential(token)) {
-      return this.authenticateCredential(token, sourceIp);
-    }
     let claims: TokenClaims;
     try {
       claims = await verifyToken(token, this.deps.resolver, {
@@ -177,49 +163,10 @@ export class GatePipeline {
     classifyIssuer(claims.iss);
     return {
       claims,
-      // agent + local-fleet are both LAN-direct; only fleet-mode is the cloud relay.
-      plane: this.deps.config.planeMode === "fleet" ? "cloud_relay" : "lan_direct",
+      plane: "lan_direct",
       onBox: false,
       sourceIp,
     };
-  }
-
-  /**
-   * Authenticate a fleet-mode machine credential. The presented bearer must equal
-   * the credential the server was launched with (so the verified principal and the
-   * plane's reach identity are the same operator — no confused deputy), and that
-   * credential must still verify live against the backend (catching a revocation).
-   */
-  private async authenticateCredential(token: string, sourceIp?: string): Promise<AuthContext> {
-    const configured = this.deps.config.credential;
-    if (!configured || !credentialEqual(token, configured)) {
-      throw new GateError("unauthorized", "credential not recognized");
-    }
-    const principal = await this.deps.plane.verifyCredential(configured);
-    // Fail closed on a missing OR malformed principal (a backend that returns an
-    // unexpected shape must never resolve to a partial, usable auth context).
-    if (
-      !principal ||
-      typeof principal.userId !== "string" ||
-      principal.userId.length === 0 ||
-      !Array.isArray(principal.scopes) ||
-      !Array.isArray(principal.allowedNodes)
-    ) {
-      throw new GateError("token_revoked", "credential invalid, revoked, or expired");
-    }
-    const claims: TokenClaims = {
-      tokenId: "mcp-credential",
-      operatorId: `cloud:${principal.userId}`,
-      iss: `cloud:${principal.userId}`,
-      scopes: coerceScopes(principal.scopes),
-      allowedNodes: principal.allowedNodes.filter((n): n is string => typeof n === "string"),
-      allowedRoots: [],
-      sourceIpCidr: [],
-      expiresAt: Number.MAX_SAFE_INTEGER, // the backend enforces the credential's expiry
-      operatorPresentRequired: false,
-      label: "mcp-credential",
-    };
-    return { claims, plane: "cloud_relay", onBox: false, sourceIp, backendGated: true };
   }
 
   /**
@@ -276,7 +223,6 @@ export class GatePipeline {
     return this.deps.tools.listFor({
       claims: auth.claims,
       flightEnforced: this.deps.config.flightEnforced,
-      fleetMode: this.deps.config.planeMode === "fleet",
     });
   }
 
@@ -299,18 +245,10 @@ export class GatePipeline {
       const baseEntry = routeCapFor(name);
       if (!baseEntry) throw new GateError("no_route_capability", `no route cap for ${name}`);
 
-      // A drone-direct-only tool cannot be served over the GCS relay.
-      if (baseEntry.agentModeOnly && this.deps.config.planeMode === "fleet") {
-        throw new GateError(
-          "agent_mode_only",
-          `${name} is not available over the GCS relay; reach the drone directly with --target agent <host>`,
-        );
-      }
-
       // Fleet-wide tools (fleet enumeration, local audit) target no single node,
       // so they skip the per-node targeting gate that would otherwise reject a
-      // node-less call in fleet-mode.
-      node = baseEntry.fleetWide ? this.fleetWideNode() : this.resolveNode(args, auth);
+      // node-less call against a multi-node fleet.
+      node = baseEntry.fleetWide ? this.fleetWideNode() : this.resolveNode(args);
       const eff = this.escalate(baseEntry, name, args);
 
       // Scope check (authoritative). Waived ONLY for a caller on the node's own
@@ -464,7 +402,7 @@ export class GatePipeline {
           required: "read",
         });
       }
-      node = this.resolveNode({ node: parsed?.node }, auth);
+      node = this.resolveNode({ node: parsed?.node });
       // Resource reads use their own (higher) budget so polling resources does not
       // drain the tool-call budget and vice-versa.
       const rl = this.deps.rateLimiter.check(auth.claims.tokenId, "resource");
@@ -520,7 +458,7 @@ export class GatePipeline {
     return this.deps.config.planeMode === "agent" ? (this.deps.config.nodeId ?? "local") : "*";
   }
 
-  private resolveNode(args: Record<string, unknown>, auth: AuthContext): string {
+  private resolveNode(args: Record<string, unknown>): string {
     const requested = typeof args.node === "string" ? args.node : undefined;
     if (this.deps.config.planeMode === "agent") {
       const self = this.deps.config.nodeId ?? "local";
@@ -532,38 +470,16 @@ export class GatePipeline {
     // local-fleet: the operator owns every node in their own fleet file, so the
     // target is validated against the file (not a token claim). A single-node
     // fleet needs no explicit node; a multi-node fleet requires one.
-    if (this.deps.config.planeMode === "local-fleet") {
-      const nodes = this.deps.config.localFleetNodes ?? [];
-      if (!requested) {
-        if (nodes.length === 1) return nodes[0]!;
-        throw new GateError(
-          "node_required",
-          "specify a node; call fleet.list_nodes to see this server's LAN fleet",
-        );
-      }
-      if (!nodes.includes(requested)) {
-        throw new GateError("node_not_allowed", `node '${requested}' is not in the local fleet`);
-      }
-      return requested;
-    }
-    // fleet-mode. Targeting is enforced from the verified token claim, never the
-    // request body, and it fails CLOSED: an empty allowedNodes does not mean "any
-    // node" (that would be a confused-deputy hole); a fleet token must enumerate
-    // the nodes it may reach.
-    if (!requested) throw new GateError("node_required", "node is required in fleet-mode");
-    const allowed = auth.claims.allowedNodes;
-    if (allowed.length === 0) {
-      // A backend-gated machine credential with no explicit allowlist may target
-      // any node the operator owns; the backend rejects a non-owned node. A self-
-      // contained fleet token with an empty list fails closed (confused-deputy).
-      if (auth.backendGated) return requested;
+    const nodes = this.deps.config.localFleetNodes ?? [];
+    if (!requested) {
+      if (nodes.length === 1) return nodes[0]!;
       throw new GateError(
-        "node_not_allowed",
-        "token has no allowed nodes; mint it with an explicit node list",
+        "node_required",
+        "specify a node; call fleet.list_nodes to see this server's fleet",
       );
     }
-    if (!allowed.includes(requested)) {
-      throw new GateError("node_not_allowed", `token may not target ${requested}`);
+    if (!nodes.includes(requested)) {
+      throw new GateError("node_not_allowed", `node '${requested}' is not in the local fleet`);
     }
     return requested;
   }
@@ -664,24 +580,6 @@ export class GatePipeline {
       ...(extra ?? {}),
     });
   }
-}
-
-/** An opaque machine credential (fleet-mode) vs a dot-delimited HMAC token. */
-function isMachineCredential(token: string): boolean {
-  return token.startsWith("ados_mc_") || !token.includes(".");
-}
-
-/** Constant-time compare of two credentials (hash to a fixed length first). */
-function credentialEqual(a: string, b: string): boolean {
-  const ha = createHash("sha256").update(a).digest();
-  const hb = createHash("sha256").update(b).digest();
-  return timingSafeEqual(ha, hb);
-}
-
-/** Keep only the strings that name a real scope group; drop anything unknown. */
-function coerceScopes(scopes: string[]): ScopeGroup[] {
-  const valid = new Set<string>(SCOPE_GROUPS);
-  return scopes.filter((s): s is ScopeGroup => valid.has(s));
 }
 
 /**

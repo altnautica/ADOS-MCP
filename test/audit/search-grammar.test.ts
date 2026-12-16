@@ -8,7 +8,7 @@ import {
 const ev = (over: Partial<AuditEventLike> = {}): AuditEventLike => ({
   tool: "params.set",
   node: "ados-x",
-  operatorId: "cloud:usr_1",
+  operatorId: "op:usr_1",
   decision: "denied",
   result: "scope_denied",
   ...over,

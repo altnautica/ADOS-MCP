@@ -159,7 +159,6 @@ describe("registerPluginTools", () => {
     const startCap = routeCapFor("com.x.follow:start");
     expect(startCap?.scope).toBe("flight");
     expect(startCap?.affectsFlight).toBe(true);
-    expect(startCap?.agentModeOnly).toBe(true);
 
     // peek DECLARES read, but the plugin holds mavlink.write, so the scope floor
     // lifts it to flight (a MAVLink-injecting plugin's tools are all flight-class).
@@ -175,7 +174,6 @@ describe("registerPluginTools", () => {
     const list = reg.listFor({
       claims: { scopes: ["read", "safe_write", "admin", "flight"] } as never,
       flightEnforced: true,
-      fleetMode: false,
     });
     const start = list.find((t) => t.name === "com.x.follow:start");
     expect(start?.inputSchema).toEqual({

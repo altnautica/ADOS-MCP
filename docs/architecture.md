@@ -5,32 +5,32 @@ exist on an ADOS drone or ground station. It reimplements no flight, telemetry,
 or administration logic; it calls the platform's own surfaces and presents them
 through MCP.
 
-## One core, three modes
+## One core, two modes
 
-A single TypeScript core runs in one of three modes, chosen at launch with
-`--target`. The operator runs the server on their own machine in all three.
-**The local-first modes are primary; fleet-mode is the opt-in cloud path.**
+A single TypeScript core runs in one of two modes, chosen at launch with
+`--target`. The operator runs the server on their own machine in both. Both are
+local-first: the server reaches the drones directly, on the LAN or over the
+operator's Tailscale tailnet, with no cloud and no login.
 
-- **agent-mode** (`--target agent <host>`) is the local-first direct pathway, and
-  the default. It reaches one drone over the LAN — its HTTP control surface, its
-  local state and MAVLink sockets, its MAVLink WebSocket — authorized by the
-  drone's own pairing key. No cloud, no login.
-- **local-fleet mode** (`--target local-fleet <fleet.json>`) reaches many LAN
-  drones with no cloud. It reads an operator-exported fleet file (each drone's
-  host + its own pairing key) and composes one LAN-direct adapter per drone, so a
-  single server drives a whole LAN fleet.
-- **fleet-mode** (`--target fleet --gcs local|prod`) is the opt-in "manage from
-  anywhere" pathway. It connects to a Mission Control (GCS) Convex backend as the
-  operator and reaches the operator's cloud-connected drones through the same
-  auth-gated functions Mission Control itself calls. It needs a signed-in
-  operator to mint a credential. Reach limit: only cloud-connected drones are
-  visible; a LAN-only drone is reached in agent- or local-fleet mode.
+- **agent-mode** (`--target agent <host>`) is the direct pathway, and the
+  default. It reaches one drone — its HTTP control surface, its local state and
+  MAVLink sockets, its MAVLink WebSocket — authorized by the drone's own pairing
+  key. The host is a LAN name or address (`drone.local`, `192.168.1.50`, which
+  mean `http://<host>:8080`) or the node's tailnet HTTPS address
+  (`https://drone-1.example-tailnet.ts.net`), which is used as given.
+- **local-fleet mode** (`--target local-fleet <fleet.json>`) reaches many drones.
+  It reads an operator-exported fleet file (each drone's host + its own pairing
+  key) and composes one direct adapter per drone, so a single server drives a
+  whole fleet, LAN and tailnet nodes alike.
 
-All three modes expose the identical tool, resource, and prompt catalog. What
-differs is the adapter behind a `PlatformPlane` interface: a LAN-direct adapter
-for agent-mode, a composed multi-node LAN-direct adapter for local-fleet, a
-GCS-interface adapter for fleet-mode. A tool is written once against the
-interface and runs on any of them.
+Both modes expose the identical tool, resource, and prompt catalog. What differs
+is the adapter behind a `PlatformPlane` interface: a direct adapter for
+agent-mode, a composed multi-node direct adapter for local-fleet. A tool is
+written once against the interface and runs on either.
+
+Targets on the operator's tailnet (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`, and
+`.ts.net` names) count as local, exactly like loopback, RFC 1918, link-local and
+mDNS `.local` targets.
 
 Because the server runs on the operator's machine, its durable audit store is a
 local newline-delimited JSON file the operator owns, alongside the always-on
@@ -41,7 +41,8 @@ stderr sink.
 - **Streamable HTTP** at `POST /mcp` (a single endpoint, upgraded to an SSE
   stream when a response needs to stream), the primary networked transport.
 - **stdio**, the local one-liner an AI client spawns.
-- A **Unix socket** on-box in agent-mode, where local presence is the credential.
+- A **Unix socket** on-box in agent and local-fleet modes, where local presence
+  is the credential.
 
 A `GET /healthz` probe reports readiness for load balancers.
 
@@ -50,11 +51,10 @@ A `GET /healthz` probe reports readiness for load balancers.
 The server ships as one container image, `ghcr.io/altnautica/ados-mcp`, with
 `node dist/index.js` as its entrypoint. Every mode and transport runs from it.
 
-- **Transport choice.** With no `--transport`, the server picks stdio whenever
-  stdin is not a TTY. That is right for a client that spawns
-  `docker run -i --rm IMAGE ...`, and wrong for a detached container or a
-  Compose service, whose stdin is never a TTY either. A long-lived service must
-  pass `--transport http`; `compose.yaml` does.
+- **Transport choice.** With no `--transport`, the server speaks stdio. That is
+  right for a client that spawns `docker run -i --rm IMAGE ...`, and wrong for a
+  detached container or a Compose service. A long-lived service must pass
+  `--transport http`; `compose.yaml` does.
 - **Client lifetime.** Over stdio the server shuts down when stdin closes, so a
   client-spawned container exits with its client.
 - **Data mount.** Audit, activity, owner id and the fleet file live in
@@ -79,23 +79,16 @@ the enforcement point. The server enforces.
 
 ## Credentials
 
-The connection credential differs by mode:
-
-- **agent-mode** uses a self-contained, scoped, revocable HMAC token whose signing
-  key derives at request time from the node's pairing key. The repository holds no
-  secret material and the token verifies offline.
-- **fleet-mode** uses one opaque, scoped, revocable machine credential the operator
-  mints in the GCS tab. The backend stores only its hash and verifies it on each
-  reach; the presented bearer must equal the server's configured credential (so the
-  verified principal and the reach identity are one operator), and a revocation in
-  the tab cuts the server off within the re-verification window.
+A connection that carries a token uses a self-contained, scoped, revocable HMAC
+token whose signing key derives at request time from the node's pairing key. The
+repository holds no secret material and the token verifies offline.
 
 Two principals carry no token at all, and neither is trusted past the safety gate:
 
 - **local presence over stdio** — an MCP client on the operator's own machine
-  pointed at a LAN drone. It holds every scope except `flight` and `destructive`,
-  because presence on the laptop is not presence on the aircraft; the flight tier
-  needs a flight-scoped `--token`.
+  pointed at a LAN or tailnet drone. It holds every scope except `flight` and
+  `destructive`, because presence on the laptop is not presence on the aircraft;
+  the flight tier needs a flight-scoped `--token`.
 - **the on-box Unix socket** — a caller on the node itself. Presence on that
   socket waives the scope check only; the confirmation, typed phrase and
   operator-present checks still apply.

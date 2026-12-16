@@ -11,7 +11,7 @@ import { TEST_SECRET } from "../helpers.js";
 function claims(overrides: Partial<TokenClaims> = {}): TokenClaims {
   return {
     tokenId: "tk-1",
-    operatorId: "cloud:usr_1",
+    operatorId: "op:usr_1",
     iss: "local",
     scopes: ["read", "safe_write"],
     allowedNodes: ["ados-x"],

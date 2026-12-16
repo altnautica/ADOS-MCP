@@ -25,14 +25,10 @@ describe("vision and nav tools", () => {
     expect(nav.structuredContent).toMatchObject({ follow: { data: { phase: "following" } }, pose: null });
   });
 
-  it("classes the reads as read and designate as a drone-direct flight tool", () => {
-    expect(routeCapFor("vision.detections")).toMatchObject({ scope: "read", agentModeOnly: true });
-    expect(routeCapFor("nav.status")).toMatchObject({ scope: "read", agentModeOnly: true });
-    expect(routeCapFor("vision.designate")).toMatchObject({
-      scope: "flight",
-      affectsFlight: true,
-      agentModeOnly: true,
-    });
+  it("classes the reads as read and designate as a flight tool", () => {
+    expect(routeCapFor("vision.detections")).toMatchObject({ scope: "read" });
+    expect(routeCapFor("nav.status")).toMatchObject({ scope: "read" });
+    expect(routeCapFor("vision.designate")).toMatchObject({ scope: "flight", affectsFlight: true });
   });
 
   it("refuses designate to a token without the flight scope", async () => {

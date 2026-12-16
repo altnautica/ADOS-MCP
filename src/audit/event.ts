@@ -4,7 +4,7 @@
 // drone-direct plane. The shape here is the producer-side model.
 
 export type AuditDecision = "allowed" | "denied" | "confirmed" | "operator_absent";
-export type AuditPlane = "lan_direct" | "cloud_relay" | "on_box";
+export type AuditPlane = "lan_direct" | "on_box";
 
 export interface AuditEvent {
   /** Microseconds since the Unix epoch, stamped when the call completes. */
@@ -17,7 +17,7 @@ export interface AuditEvent {
   tool: string;
   /** Redacted tool arguments. */
   args: Record<string, unknown>;
-  /** Target node (local in agent-mode; the explicit node in fleet-mode). */
+  /** Target node (local in agent-mode; the explicit node in local-fleet mode). */
   node: string;
   /** The gate outcome. */
   decision: AuditDecision;

@@ -101,18 +101,25 @@ describe("read plane", () => {
     expect(listed).not.toContain("services.restart");
   });
 
-  it("serves node-agnostic tools in fleet-mode without a node argument", async () => {
-    const { core } = makeCore({ mode: "fleet", auditPath: AUDIT });
+  it("serves node-agnostic tools in a multi-node local fleet without a node argument", async () => {
+    const { core } = makeCore({
+      mode: "local-fleet",
+      fleetNodes: [
+        { deviceId: "n1", host: "http://192.168.1.50:8080", apiKey: "k1" },
+        { deviceId: "n2", host: "https://drone-1.example-tailnet.ts.net", apiKey: "k2" },
+      ],
+      auditPath: AUDIT,
+    });
     registerReadTools(core.tools, AUDIT);
     registerReadResources(core.resources);
-    const token = await mintLocalToken({ scopes: ["read"] as never, allowedNodes: ["n1"] });
+    const token = await mintLocalToken({ scopes: ["read"] as never });
     const a = await core.pipeline.authenticateBearer(token);
     // fleet.list_nodes + audit.query are node-agnostic: no node arg needed.
     const nodes = await core.pipeline.callTool("fleet.list_nodes", {}, a, "s");
     expect(Array.isArray(nodes.structuredContent)).toBe(true);
     const aq = await core.pipeline.callTool("audit.query", { limit: 3 }, a, "s");
     expect(aq.structuredContent).toHaveProperty("events");
-    // but a node-targeting tool still requires a node in fleet-mode.
+    // but a node-targeting tool still requires a node in a multi-node fleet.
     await expect(core.pipeline.callTool("status.get", {}, a, "s")).rejects.toMatchObject({
       reason: "node_required",
     });

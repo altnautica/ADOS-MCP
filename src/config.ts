@@ -12,20 +12,6 @@ import { logger } from "./util/logger.js";
 import type { PlaneMode } from "./plane/platform-plane.js";
 
 export const DEFAULT_HTTP_PORT = 8091;
-export const DEFAULT_FLEET_ENDPOINT = "https://mcp.altnautica.com/mcp";
-
-// The Convex backend URLs the --gcs convenience resolves to. `local` targets a
-// self-hosted dev Convex; `prod` the production Mission Control backend.
-const GCS_LOCAL_CONVEX = "http://127.0.0.1:3210";
-const GCS_PROD_CONVEX = "https://convex.altnautica.com";
-
-/** Resolve the --gcs convenience (local|prod|<url>) to a Convex url. */
-export function resolveGcsUrl(gcs: string | undefined): string | undefined {
-  if (!gcs) return undefined;
-  if (gcs === "local") return GCS_LOCAL_CONVEX;
-  if (gcs === "prod") return GCS_PROD_CONVEX;
-  return gcs; // a literal Convex url
-}
 
 /** The default local audit file (the MCP server runs on the operator's machine). */
 export function defaultAuditPath(): string {
@@ -49,11 +35,13 @@ export function defaultFleetPath(): string {
   return process.env.ADOS_MCP_FLEET_PATH ?? join(homedir(), ".ados", "mcp", "fleet.json");
 }
 
-/** One LAN drone in the local-fleet file: reachable host + its own pairing key. */
+/** One drone in the local-fleet file: reachable host + its own pairing key. */
 export interface FleetNode {
   deviceId: string;
   name?: string;
-  /** Reachable base (e.g. http://drone.local:8080); LanDirectPlane normalizes it. */
+  /** Reachable base: a LAN host (`drone.local`, `http://192.168.1.50:8080`) or a
+   * tailnet HTTPS address (`https://drone-1.example-tailnet.ts.net`);
+   * LanDirectPlane normalizes it. */
   host: string;
   /** This node's pairing api key, sent as X-ADOS-Key. */
   apiKey: string;
@@ -166,19 +154,13 @@ export interface ServerConfig {
   agentApiKey?: string;
   pairingKey?: string;
   revocationSalt?: Uint8Array;
-  // local-fleet mode (many LAN drones, no cloud)
+  // local-fleet mode (many drones on the LAN or tailnet)
   fleetFilePath?: string;
   fleetNodes?: FleetNode[];
   /** local-fleet: browse the LAN and auto-adopt UNPAIRED drones (opt-in). */
   discover: boolean;
   /** HTTP: trust forwarded client-IP headers and bind loopback (`--trust-proxy`). */
   trustProxy?: boolean;
-  // fleet-mode (the GCS-interface pathway)
-  convexUrl?: string;
-  /** The operator machine credential that reaches the GCS backend (fleet-mode). */
-  credential?: string;
-  mqttUrl?: string;
-  fleetEndpoint: string;
   // auth
   localDevSecret?: Uint8Array;
   revokedListPath?: string;
@@ -236,37 +218,27 @@ function resolveLocalDevSecret(): Uint8Array | undefined {
 }
 
 /**
- * Resolve the effective transport. When `requested` is `auto`: an MCP client
- * (Claude Code, Cursor, …) launches the server with `claude mcp add … -- <cmd>`
- * and speaks the protocol over the child's stdio, piping its stdin — so a
- * non-TTY stdin (`isSubprocess`) means "spawned by a client" and we use stdio,
- * regardless of mode. This makes the common `--target fleet` one-liner work over
- * stdio with no `--transport stdio` needed (the previous default sent fleet-mode
- * to http, which an `mcp add -- …` stdio client could never talk to). When stdin
- * IS a TTY — run by hand as a long-lived service — fall back to the mode default:
- * http for fleet, stdio for agent. An explicit `--transport` always wins.
+ * Resolve the effective transport. `auto` is stdio: an MCP client (Claude Code,
+ * Cursor, …) launches the server with `claude mcp add … -- <cmd>` and speaks the
+ * protocol over the child's stdio, and a server run by hand at a terminal also
+ * defaults to stdio. Pass `--transport http` for a long-lived service. An
+ * explicit `--transport` always wins.
  */
 export function resolveTransport(
   requested: "auto" | "stdio" | "http" | "unix",
-  mode: PlaneMode,
-  isSubprocess: boolean,
 ): "stdio" | "http" | "unix" {
-  if (requested !== "auto") return requested;
-  if (isSubprocess) return "stdio";
-  return mode === "fleet" ? "http" : "stdio";
+  return requested === "auto" ? "stdio" : requested;
 }
 
 export function resolveConfig(args: CliArgs): ServerConfig {
   const mode: PlaneMode = args.target;
 
-  // `process.stdin.isTTY` is truthy only for an interactive terminal; a client
-  // that spawns us over a pipe leaves it undefined (→ isSubprocess true).
-  const resolvedTransport = resolveTransport(args.transport, mode, !process.stdin.isTTY);
+  const resolvedTransport = resolveTransport(args.transport);
   const transports = new Set<"stdio" | "http" | "unix">();
   if (resolvedTransport === "stdio") transports.add("stdio");
   else if (resolvedTransport === "http") {
     transports.add("http");
-    if (mode === "agent" || mode === "local-fleet") transports.add("unix");
+    transports.add("unix");
   } else if (resolvedTransport === "unix") transports.add("unix");
 
   const pairing = mode === "agent" ? readPairing() : {};
@@ -298,15 +270,10 @@ export function resolveConfig(args: CliArgs): ServerConfig {
     ...(fleetNodes ? { fleetNodes } : {}),
     agentApiKey: pairing.apiKey ?? process.env.ADOS_MCP_AGENT_KEY,
     pairingKey: pairing.apiKey ?? process.env.ADOS_MCP_PAIRING_KEY,
-    convexUrl: resolveGcsUrl(args.gcs) ?? args.convexUrl ?? process.env.ADOS_CONVEX_URL,
-    mqttUrl: args.mqttUrl ?? process.env.ADOS_MQTT_URL,
-    fleetEndpoint: args.fleetEndpoint ?? process.env.ADOS_MCP_FLEET_ENDPOINT ?? DEFAULT_FLEET_ENDPOINT,
     localDevSecret: resolveLocalDevSecret(),
     revokedListPath: revokedListPath(),
     auditPath: args.auditPath ?? defaultAuditPath(),
     ...(launchToken ? { launchToken } : {}),
-    // In fleet-mode the launch token IS the operator machine credential.
-    ...(launchToken && mode === "fleet" ? { credential: launchToken } : {}),
     transports,
     httpPort: args.httpPort ?? (Number(process.env.ADOS_MCP_HTTP_PORT) || DEFAULT_HTTP_PORT),
     ...((args.httpHost ?? process.env.ADOS_MCP_HTTP_HOST)

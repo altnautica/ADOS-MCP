@@ -12,7 +12,7 @@ import type { ToolRegistry } from "./tools.js";
 import type { ToolDefinition } from "./types.js";
 import type { CommandOutcome } from "../plane/platform-plane.js";
 
-const NODE = z.string().optional().describe("Device id (fleet-mode) or host (agent-mode)");
+const NODE = z.string().optional().describe("Device id (local-fleet) or host (agent-mode)");
 const CONFIRM_ID = z
   .string()
   .optional()

@@ -147,35 +147,34 @@ describe("GatePipeline integration", () => {
   });
 });
 
-describe("GatePipeline fleet-mode targeting", () => {
-  it("requires a node argument in fleet-mode", async () => {
-    const { core } = makeCore({ mode: "fleet", convexUrl: "https://convex.example" });
+describe("GatePipeline local-fleet targeting", () => {
+  const node = (deviceId: string) => ({ deviceId, host: `http://${deviceId}.local:8080`, apiKey: "k" });
+  const twoNodes = [node("ados-a"), node("ados-b")];
+
+  it("requires a node argument when the fleet has more than one node", async () => {
+    const { core } = makeCore({ mode: "local-fleet", fleetNodes: twoNodes });
     registerFakeReadTool(core);
-    const token = await mintLocalToken({ scopes: ["read"] as never, allowedNodes: ["ados-a"] });
-    const auth = await core.pipeline.authenticateBearer(token);
+    const auth = await core.pipeline.authenticateBearer(await mintLocalToken({ scopes: ["read"] as never }));
     await expect(core.pipeline.callTool("status.get", {}, auth, "sess")).rejects.toMatchObject({
       reason: "node_required",
     });
   });
 
-  it("rejects a node outside the token's allowedNodes", async () => {
-    const { core } = makeCore({ mode: "fleet", convexUrl: "https://convex.example" });
+  it("rejects a node that is not in the fleet file", async () => {
+    const { core } = makeCore({ mode: "local-fleet", fleetNodes: twoNodes });
     registerFakeReadTool(core);
-    const token = await mintLocalToken({ scopes: ["read"] as never, allowedNodes: ["ados-a"] });
-    const auth = await core.pipeline.authenticateBearer(token);
+    const auth = await core.pipeline.authenticateBearer(await mintLocalToken({ scopes: ["read"] as never }));
     await expect(
-      core.pipeline.callTool("status.get", { node: "ados-b" }, auth, "sess"),
+      core.pipeline.callTool("status.get", { node: "ados-c" }, auth, "sess"),
     ).rejects.toMatchObject({ reason: "node_not_allowed" });
   });
 
-  it("fails CLOSED on an empty allowedNodes in fleet-mode (never 'any node')", async () => {
-    const { core } = makeCore({ mode: "fleet", convexUrl: "https://convex.example" });
+  it("targets the only node of a single-node fleet without a node argument", async () => {
+    const { core, audit } = makeCore({ mode: "local-fleet", fleetNodes: [node("ados-a")] });
     registerFakeReadTool(core);
-    const token = await mintLocalToken({ scopes: ["read"] as never, allowedNodes: [] });
-    const auth = await core.pipeline.authenticateBearer(token);
-    await expect(
-      core.pipeline.callTool("status.get", { node: "ados-anything" }, auth, "sess"),
-    ).rejects.toMatchObject({ reason: "node_not_allowed" });
+    const auth = await core.pipeline.authenticateBearer(await mintLocalToken({ scopes: ["read"] as never }));
+    await core.pipeline.callTool("status.get", {}, auth, "sess");
+    expect(audit.events.at(-1)).toMatchObject({ tool: "status.get", node: "ados-a" });
   });
 });
 

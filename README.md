@@ -45,7 +45,7 @@ It is the AI side of ADOS, an open-source platform for software-defined drones. 
 
 ## Set it up (Claude Code)
 
-Run the server as a container image, or clone and build it. The Mission Control MCP tab has a guided wizard that walks you through either path and fills in your drone's host and pairing key (local) or your credential (cloud).
+Run the server as a container image, or clone and build it. The Mission Control MCP tab has a guided wizard that walks you through either path and fills in your drone's host and pairing key.
 
 ### Option A: Docker (quickest)
 
@@ -62,14 +62,11 @@ The container mounts `~/.ados/mcp` so the audit trail persists and Mission Contr
 **2. Add the server to your client.** Secrets ride in the client's environment; `-e NAME` forwards them into the container, so they never appear in the `docker` command line:
 
 ```bash
-# One drone on the LAN:
+# One drone on the LAN or your tailnet:
 claude mcp add ados -e ADOS_MCP_AGENT_KEY=<pairing-key> -- docker run -i --rm -e ADOS_MCP_AGENT_KEY -v "$HOME/.ados/mcp:/home/node/.ados/mcp" ghcr.io/altnautica/ados-mcp:latest --target agent <host>
 
-# Your whole LAN fleet in one command:
+# Your whole fleet in one command:
 claude mcp add ados -e ADOS_MCP_FLEET=<blob> -- docker run -i --rm -e ADOS_MCP_FLEET -v "$HOME/.ados/mcp:/home/node/.ados/mcp" ghcr.io/altnautica/ados-mcp:latest --target local-fleet
-
-# Your fleet from anywhere, through the cloud (opt-in):
-claude mcp add ados -e ADOS_MCP_TOKEN=<credential> -- docker run -i --rm -e ADOS_MCP_TOKEN -v "$HOME/.ados/mcp:/home/node/.ados/mcp" ghcr.io/altnautica/ados-mcp:latest --target fleet --gcs prod
 ```
 
 With a fleet file instead of the env blob, drop `-e ADOS_MCP_FLEET` and pass plain `--target local-fleet`: the container reads `~/.ados/mcp/fleet.json` from the mount.
@@ -126,24 +123,19 @@ claude mcp add ados -e ADOS_MCP_FLEET=<blob> -- node "$(pwd)/dist/index.js" --ta
 # Add --discover to also auto-adopt new UNPAIRED drones on your LAN.
 ```
 
-Or, to reach your fleet from anywhere through the cloud (opt-in), mint a credential in the Mission Control MCP tab:
-
-```bash
-claude mcp add ados -e ADOS_MCP_TOKEN=<credential> -- \
-  node "$(pwd)/dist/index.js" --target fleet --gcs prod
-```
+Away from the drones' network? See [Reach nodes over Tailscale](#reach-nodes-over-tailscale).
 
 The server auto-selects the **stdio** transport when a client launches it, so no `--transport` flag is needed.
 
 **3. Check it works** (optional, before or without a client):
 
 ```bash
-# Local (a drone on your LAN):
+# A drone on your LAN:
 ADOS_MCP_AGENT_KEY=<pairing-key> node dist/index.js --target agent <host> --verify
 # → ✓ Connected, agent mode → http://<host>:8080
 
-# Cloud (your fleet from anywhere):
-ADOS_MCP_TOKEN=<credential> node dist/index.js --target fleet --gcs prod --verify
+# A drone on your tailnet:
+ADOS_MCP_AGENT_KEY=<pairing-key> node dist/index.js --target agent https://drone-1.example-tailnet.ts.net --verify
 ```
 
 Then ask your client for a drone's status. See [`docs/`](./docs) for the tool catalog and the full architecture.
@@ -198,10 +190,10 @@ flowchart LR
   EXT["ADOS Extensions"]
   FC <-- MAVLink --> DA
   DA <-- "long-range radio link" --> GA
-  MC <-- "LAN or cloud relay" --> DA
+  MC <-- "LAN or tailnet" --> DA
   MC <-- LAN --> GA
-  AG <-- "LAN or cloud" --> DA
-  MCP <-- "LAN or cloud" --> DA
+  AG <-- "LAN or tailnet" --> DA
+  MCP <-- "LAN or tailnet" --> DA
   EXT -. "agent plugins" .-> DA
   EXT -. "GCS panels" .-> MC
 ```
@@ -213,7 +205,7 @@ ADOS Ground Agent is the Drone Agent running its ground-station profile.
 |---|---|---|---|
 | ADOS Mission Control | Browser, desktop (Electron) | Ground control station: FC setup, mission planning, flight, 3D simulation, fleet | [ADOSMissionControlGCS](https://github.com/altnautica/ADOSMissionControlGCS) |
 | ADOS Drone Agent | Companion computer on the drone, or a ground node | Onboard agent: MAVLink routing, HD video, long-range radio link, plugins, remote control | [ADOSDroneAgent](https://github.com/altnautica/ADOSDroneAgent) |
-| ADOS Android GCS | Android phones and tablets | Native ground control app for agents on the LAN, direct flight controllers and the cloud | [ADOSAndroidGCS](https://github.com/altnautica/ADOSAndroidGCS) |
+| ADOS Android GCS | Android phones and tablets | Native ground control app for agents on the LAN or your tailnet, and direct flight controllers | [ADOSAndroidGCS](https://github.com/altnautica/ADOSAndroidGCS) |
 | ADOS Extensions | Drone Agent and Mission Control | First-party signed plugins, each with an agent half and a GCS half | [ADOSExtensions](https://github.com/altnautica/ADOSExtensions) |
 | ADOS MCP | Your machine | Model Context Protocol server that lets AI clients operate ADOS drones under scopes and a safety gate | [ADOS-MCP](https://github.com/altnautica/ADOS-MCP) |
 | Documentation | docs.altnautica.com | Public docs for every ADOS product | [Documentation](https://github.com/altnautica/Documentation) |
@@ -255,18 +247,43 @@ Reusable libraries from the ADOS Drone Agent, published on crates.io. Versioning
 
 ## Ways to run it
 
-You run the server yourself, on your own machine. **Local-first: reach your drones directly over the LAN, with no sign-in and no cloud.** Cloud is an opt-in path for reaching your fleet from anywhere.
+You run the server yourself, on your own machine. **Local-first: reach your drones directly, with no sign-in and no cloud.** Remote reach is your own network: put this machine and your drones on one [Tailscale](https://tailscale.com) tailnet.
 
 | Mode | Command | Reaches | Needs |
 |------|---------|---------|-------|
-| **Agent** (default) | `--target agent <host>` | one drone on your LAN | the drone's pairing key |
-| **Local fleet** | `--target local-fleet` | many drones on your LAN | the fleet in one env var (or a file), each drone's host + key; `--discover` auto-adopts new unpaired drones |
-| **Fleet** (cloud, opt-in) | `--target fleet --gcs prod` | your fleet from anywhere, via Mission Control | a Mission Control sign-in + a minted credential |
+| **Agent** (default) | `--target agent <host>` | one drone on your LAN or tailnet | the drone's pairing key |
+| **Local fleet** | `--target local-fleet` | many drones on your LAN or tailnet | the fleet in one env var (or a file), each drone's host + key; `--discover` auto-adopts new unpaired drones on the LAN |
 
-All three expose the identical tools; only the reach differs.
+Both expose the identical tools; only the reach differs. The server talks straight to your drones: no cloud round-trip, no login. A drone's own pairing key (stored when you paired it in Mission Control) authorizes the connection. This is the path for a bench, a field setup, your own network, or your tailnet.
 
-- **Agent and local-fleet are the local-first paths.** The server talks straight to your drones over the LAN: no cloud round-trip, no login. A drone's own pairing key (stored when you paired it in Mission Control) authorizes the connection. This is the everyday path for a bench, a field setup, or your own network.
-- **Fleet-mode is the opt-in "manage from anywhere" path.** It connects to a Mission Control (GCS) backend, either your own local one (`--gcs local`) or the production one (`--gcs prod`), as you, the operator, and reaches the drones Mission Control tracks in the cloud. Useful when you are off the drones' network; it needs a signed-in operator to mint a credential.
+## Reach nodes over Tailscale
+
+A node that has joined your tailnet and published itself over HTTPS (Mission Control → node → Remote access, or `ados remote tailscale connect` then `ados remote tailscale https on` on the node) answers at `https://<node>.<tailnet>.ts.net`. Join this machine to the same tailnet and use that address as the host. The server keeps an explicit `https://` base as given; a bare host still means `http://<host>:8080`.
+
+One drone:
+
+```bash
+claude mcp add ados -e ADOS_MCP_AGENT_KEY=<pairing-key> -- \
+  node "$(pwd)/dist/index.js" --target agent https://drone-1.example-tailnet.ts.net
+```
+
+A fleet that mixes LAN and tailnet nodes, in `~/.ados/mcp/fleet.json` (keep it `chmod 600`; it holds pairing keys):
+
+```json
+{
+  "version": 1,
+  "nodes": [
+    { "deviceId": "drone-1", "name": "Drone 1", "host": "https://drone-1.example-tailnet.ts.net", "apiKey": "<pairing-key>" },
+    { "deviceId": "bench-rig", "name": "Bench rig", "host": "http://192.168.1.50:8080", "apiKey": "<pairing-key>" }
+  ]
+}
+```
+
+```bash
+claude mcp add ados -- node "$(pwd)/dist/index.js" --target local-fleet ~/.ados/mcp/fleet.json
+```
+
+Tailnet targets (`100.64.0.0/10`, `fd7a:115c:a1e0::/48` and `.ts.net` names) count as local, like a LAN drone: over stdio they connect with no token, and the drone's pairing key authorizes the data path.
 
 ## Run it with Docker
 
@@ -294,7 +311,7 @@ HTTP always needs a bearer token; the tokenless local principal exists only over
 - LAN auto-discovery (`--discover`) and mDNS advertising need `--network host`, which works on Linux.
 - `.local` names may not resolve inside a container. Use the drone's IP address, for example `http://192.168.1.50:8080`.
 - The image runs as user id 1000. On Linux, if your user id differs, add `--user "$(id -u):$(id -g)"` after `docker run`. Create `~/.ados/mcp` before the first run; otherwise Docker creates it owned by root, the audit sink cannot write, and write tools refuse.
-- `--gcs local` inside a container points at the container itself. Use `--convex-url http://host.docker.internal:3210` instead, and on Linux add `--add-host host.docker.internal:host-gateway`.
+- A `.ts.net` name resolves only where Tailscale's MagicDNS does. If it does not resolve inside the container, run the server natively or use the node's `100.x` address with its port, for example `http://100.64.0.1:8080`.
 - The on-box Unix socket does not apply in a container, so a warning about it is expected.
 - Through Docker Desktop's port publishing, tokens pinned to a source IP see the Docker gateway address, not your client's.
 - Never pass `-t` to a stdio run; a TTY corrupts the protocol stream.
@@ -303,7 +320,7 @@ HTTP always needs a bearer token; the tokenless local principal exists only over
 ## Transports
 
 - **Streamable HTTP** (`POST /mcp`, single endpoint, SSE upgrade for streams), the primary networked transport.
-- **stdio**, the local one-liner for Claude Code and Desktop. A LAN target needs no token, and that tokenless principal holds every scope except `flight` and `destructive`: presence on your laptop is not presence on the aircraft. Pass `--token` with a flight-scoped token to reach the flight tools.
+- **stdio**, the local one-liner for Claude Code and Desktop. A LAN or tailnet target needs no token, and that tokenless principal holds every scope except `flight` and `destructive`: presence on your laptop is not presence on the aircraft. Pass `--token` with a flight-scoped token to reach the flight tools.
 - **Unix socket** (`/run/ados/mcp.sock`), on-box in agent and local-fleet modes, where local presence is the credential. It waives the scope check, never the safety gate.
 
 ## Safety model

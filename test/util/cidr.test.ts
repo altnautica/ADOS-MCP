@@ -70,6 +70,31 @@ describe("isPrivateOrLocalHost", () => {
     expect(isPrivateOrLocalHost("fd00::5")).toBe(true);
   });
 
+  it("treats the operator's Tailscale tailnet as local", () => {
+    // 100.64.0.0/10 spans 100.64.0.0 through 100.127.255.254.
+    expect(isPrivateOrLocalHost("100.64.0.1")).toBe(true);
+    expect(isPrivateOrLocalHost("100.127.255.254")).toBe(true);
+    expect(isPrivateOrLocalHost("http://100.64.0.1:8080")).toBe(true);
+    expect(isPrivateOrLocalHost("100.63.255.255")).toBe(false);
+    expect(isPrivateOrLocalHost("100.128.0.1")).toBe(false);
+    // fd7a:115c:a1e0::/48 is Tailscale's IPv6 range.
+    expect(isPrivateOrLocalHost("fd7a:115c:a1e0::1")).toBe(true);
+    expect(isPrivateOrLocalHost("http://[fd7a:115c:a1e0:ab12::1]:8080")).toBe(true);
+    // MagicDNS names.
+    expect(isPrivateOrLocalHost("drone-1.example-tailnet.ts.net")).toBe(true);
+    expect(isPrivateOrLocalHost("https://drone-1.example-tailnet.ts.net")).toBe(true);
+    expect(isPrivateOrLocalHost("https://drone-1.example-tailnet.ts.net:443/api/status")).toBe(true);
+    expect(isPrivateOrLocalHost("ts.net")).toBe(false);
+    expect(isPrivateOrLocalHost("drone.ts.net.example.com")).toBe(false);
+  });
+
+  it("applies the address ranges to literals only, never to DNS names", () => {
+    expect(isPrivateOrLocalHost("10.example.com")).toBe(false);
+    expect(isPrivateOrLocalHost("100.64.example.com")).toBe(false);
+    expect(isPrivateOrLocalHost("fd.example.com")).toBe(false);
+    expect(isPrivateOrLocalHost("fcdrone.example.com")).toBe(false);
+  });
+
   it("rejects public / routable hosts (they still need a token)", () => {
     // RFC 5737 / RFC 2606 documentation ranges — never real LAN addresses.
     expect(isPrivateOrLocalHost("203.0.113.5")).toBe(false);

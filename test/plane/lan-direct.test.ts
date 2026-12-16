@@ -58,6 +58,18 @@ describe("lan-direct helpers", () => {
     expect(agentBaseUrl("10.0.0.4:8080")).toBe("http://10.0.0.4:8080");
   });
 
+  it("keeps an explicit https tailnet base instead of forcing http on :8080", () => {
+    expect(agentBaseUrl("https://drone-1.example-tailnet.ts.net")).toBe(
+      "https://drone-1.example-tailnet.ts.net",
+    );
+    expect(agentBaseUrl("https://drone-1.example-tailnet.ts.net/")).toBe(
+      "https://drone-1.example-tailnet.ts.net",
+    );
+    expect(agentBaseUrl("drone-1.example-tailnet.ts.net")).toBe(
+      "http://drone-1.example-tailnet.ts.net:8080",
+    );
+  });
+
   it("wraps a REST write response as a completed outcome", () => {
     expect(toOutcome({ status: "ok", message: "restarted" })).toEqual({
       ok: true,

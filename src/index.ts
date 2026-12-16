@@ -12,8 +12,6 @@ import { advertiseMdns, type MdnsHandle } from "./discovery/mdns.js";
 import { discoverFleet, ownerId } from "./discovery/browse.js";
 import { FileAuditSink } from "./audit/file-sink.js";
 import { ActivityFeedSink } from "./audit/activity-sink.js";
-import { ConvexAuditSink } from "./audit/convex-sink.js";
-import type { AuditSink } from "./audit/sink.js";
 import { registerReadTools } from "./registry/read-tools.js";
 import { registerReadResources } from "./registry/read-resources.js";
 import { registerAdminTools } from "./registry/admin-tools.js";
@@ -54,22 +52,15 @@ async function main(): Promise<void> {
   }
 
   // The durable audit store is a local file on the operator's machine, fanned in
-  // alongside the always-available stderr sink. In fleet-mode, a best-effort cloud
-  // mirror also pushes a lean copy to Mission Control so the MCP tab shows one
-  // cross-node history (it never blocks a tool call; the file remains authoritative).
-  const auditSinks: AuditSink[] = [new FileAuditSink(config.auditPath)];
-  if (config.mode === "fleet" && config.credential && config.convexUrl) {
-    auditSinks.push(
-      new ConvexAuditSink({ convexUrl: config.convexUrl, credential: config.credential }),
-    );
-  }
+  // alongside the always-available stderr sink.
+  const auditSink = new FileAuditSink(config.auditPath);
   // The live-feed sink writes the running -> done lane to a sibling
   // activity.ndjson (best-effort, never the audit-of-record) so a same-machine
   // Mission Control can watch each tool call in real time.
   const activitySink = new ActivityFeedSink(
     config.auditPath.replace(/audit\.ndjson$/, "activity.ndjson"),
   );
-  const core = new ServerCore(config, { extraAuditSinks: auditSinks, activitySink });
+  const core = new ServerCore(config, { extraAuditSinks: [auditSink], activitySink });
 
   // --verify: connect, check auth + reachability, print the result, exit. No server.
   if (args.verify) {
@@ -88,10 +79,9 @@ async function main(): Promise<void> {
   registerFlightTools(core.tools);
   registerReadPrompts(core.prompts);
   // Register the configured agent's plugin-contributed MCP tools. Agent-mode
-  // only: a plugin tool invokes over the agent's per-plugin socket, which the
-  // fleet relay has no reach for (the tools are agentModeOnly). Best-effort at
-  // startup; an unreachable agent leaves the built-in tools intact. Dynamic
-  // refresh on plugin enable/disable (list_changed) is a follow-on.
+  // only: a plugin tool invokes over that one agent's per-plugin socket.
+  // Best-effort at startup; an unreachable agent leaves the built-in tools
+  // intact. Tools are read once at startup (no list_changed refresh yet).
   if (config.mode === "agent") {
     try {
       const n = await registerPluginTools(core.tools, core.plane, config.nodeId ?? "agent");
@@ -160,14 +150,11 @@ async function main(): Promise<void> {
 async function runVerify(core: ServerCore): Promise<void> {
   const info = core.info();
   const h = await core.healthz();
-  const label =
-    info.mode === "fleet" ? "fleet mode" : info.mode === "local-fleet" ? "local fleet" : "agent mode";
+  const label = info.mode === "local-fleet" ? "local fleet" : "agent mode";
   const where = `${label} → ${h.plane.target ?? info.target}`;
   if (h.ok) {
     process.stdout.write(`✓ Connected — ${where}\n`);
-    if (info.mode === "fleet") {
-      process.stdout.write(`  Your machine credential was verified against Mission Control.\n`);
-    } else if (info.mode === "local-fleet" && h.plane.detail) {
+    if (info.mode === "local-fleet" && h.plane.detail) {
       // e.g. "2/3 nodes reachable" — surface partial reachability even on ok.
       process.stdout.write(`  ${h.plane.detail}\n`);
     }

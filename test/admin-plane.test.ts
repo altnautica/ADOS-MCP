@@ -36,16 +36,6 @@ describe("admin platform tools (drone-direct)", () => {
     const r = await core.pipeline.callTool("admin.pairing.info", {}, a, "s");
     expect(r.structuredContent).toMatchObject({ paired: false });
   });
-
-  it("hides the drone-direct platform tools from a fleet-mode tools/list", async () => {
-    const { core } = makeCore({ mode: "fleet", convexUrl: "https://convex.example", auditPath: AUDIT });
-    registerAdminTools(core.tools);
-    const a = await auth(core, ["read", "admin"]);
-    const names = core.pipeline.listTools(a).map((t) => t.name);
-    for (const hidden of ["admin.wfb.channel", "admin.network.wifi_join", "admin.pairing.unpair", "admin.node.rename"]) {
-      expect(names).not.toContain(hidden);
-    }
-  });
 });
 
 describe("admin plane", () => {

@@ -5,33 +5,14 @@ import { join } from "node:path";
 import { resolveTransport, readFleetFile, readFleetFromEnv } from "../src/config.js";
 
 describe("resolveTransport", () => {
-  it("honours an explicit transport regardless of mode or launch context", () => {
-    for (const mode of ["fleet", "agent"] as const) {
-      for (const sub of [true, false]) {
-        expect(resolveTransport("stdio", mode, sub)).toBe("stdio");
-        expect(resolveTransport("http", mode, sub)).toBe("http");
-        expect(resolveTransport("unix", mode, sub)).toBe("unix");
-      }
-    }
+  it("honours an explicit transport", () => {
+    expect(resolveTransport("stdio")).toBe("stdio");
+    expect(resolveTransport("http")).toBe("http");
+    expect(resolveTransport("unix")).toBe("unix");
   });
 
-  it("auto → stdio when spawned by an MCP client (piped stdin), any mode", () => {
-    // The common `claude mcp add ados -- node dist/index.js --target fleet` case:
-    // spawned over a pipe → stdio, so the client can actually talk to it.
-    expect(resolveTransport("auto", "fleet", true)).toBe("stdio");
-    expect(resolveTransport("auto", "agent", true)).toBe("stdio");
-    expect(resolveTransport("auto", "local-fleet", true)).toBe("stdio");
-  });
-
-  it("auto (TTY) → stdio for local-fleet (local, not the http fleet default)", () => {
-    expect(resolveTransport("auto", "local-fleet", false)).toBe("stdio");
-    expect(resolveTransport("auto", "fleet", false)).toBe("http");
-  });
-
-  it("auto in an interactive terminal falls back to the mode default", () => {
-    // Run by hand as a long-lived service: fleet → http, agent → stdio.
-    expect(resolveTransport("auto", "fleet", false)).toBe("http");
-    expect(resolveTransport("auto", "agent", false)).toBe("stdio");
+  it("auto → stdio, so a client that spawns the server can talk to it", () => {
+    expect(resolveTransport("auto")).toBe("stdio");
   });
 });
 

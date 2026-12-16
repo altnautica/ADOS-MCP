@@ -19,7 +19,7 @@ import type { FirmwareHint, ParamEntry } from "../plane/platform-plane.js";
 import { queryAuditFile } from "../audit/file-sink.js";
 import { matchesAuditQuery, parseAuditQuery } from "../audit/search-grammar.js";
 
-const NODE = z.string().optional().describe("Device id (fleet-mode) or host (agent-mode)");
+const NODE = z.string().optional().describe("Device id (local-fleet) or host (agent-mode)");
 
 const READ: ToolDefinition["annotations"] = { readOnlyHint: true, openWorldHint: true };
 

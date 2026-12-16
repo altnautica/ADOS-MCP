@@ -1,17 +1,15 @@
-// The admin / ecosystem plane's tools (P2). Each is a thin wrapper over a
+// The admin / ecosystem plane's tools. Each is a thin wrapper over a
 // PlatformPlane write or a deferred read. The pipeline enforces the scope and
 // the safety class from the route-to-capability table (admin needs confirm:true;
 // params.set on a flight-critical name escalates to the flight gate; config.set
 // on a network path escalates to admin; services.restart on an armed-critical
-// unit escalates to flight). Where a plane cannot serve a write over its reach
-// (the GCS relay has no parameter/config write, no plugin install) it surfaces a
-// typed not_supported naming the direct reach — an honest limit, never a stub.
+// unit escalates to flight).
 
 import { z } from "zod";
 import type { ToolRegistry } from "./tools.js";
 import type { ToolDefinition } from "./types.js";
 
-const NODE = z.string().optional().describe("Device id (fleet-mode) or host (agent-mode)");
+const NODE = z.string().optional().describe("Device id (local-fleet) or host (agent-mode)");
 // admin tools require confirm:true; escalatable ones also accept a signed confirm id.
 const CONFIRM = z.boolean().optional().describe("Set true to confirm this administrative action");
 const CONFIRM_ID = z.string().optional().describe("A signed confirm id, when the action escalates to flight");
@@ -164,7 +162,7 @@ export function registerAdminTools(reg: ToolRegistry): void {
           ...(typeof a.limit === "number" ? { limit: a.limit } : {}),
         }),
     },
-    // --- Node / platform administration (drone-direct only; agentModeOnly) ---
+    // --- Node / platform administration ---
     {
       name: "admin.node.rename",
       description: "Set the node's display name (shown in pairing and the fleet card). Not the OS hostname.",
@@ -178,13 +176,6 @@ export function registerAdminTools(reg: ToolRegistry): void {
       inputSchema: z.object({ node: NODE }),
       annotations: READ,
       handler: (_a, ctx) => ctx.plane.getPairingInfo(ctx.node),
-    },
-    {
-      name: "admin.pairing.generate_code",
-      description: "Mint a fresh local pair code (while the node is unpaired).",
-      inputSchema: z.object({ node: NODE, confirm: CONFIRM, confirm_id: CONFIRM_ID }),
-      annotations: WRITE,
-      handler: (_a, ctx) => ctx.plane.generatePairingCode(ctx.node),
     },
     {
       name: "admin.pairing.claim",
