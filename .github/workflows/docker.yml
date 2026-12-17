@@ -4,17 +4,35 @@ name: Docker
 # then publishes it to ghcr.io/altnautica/ados-mcp on a push: `edge` from main,
 # and `X.Y.Z`, `X.Y` and `latest` from a `v*` tag. Authenticates with the
 # workflow's own GITHUB_TOKEN; no other credential is involved.
+#
+# Documentation-only branch pushes and pull requests skip it (tag pushes are
+# never path-filtered). A newer push to the same ref cancels a smoke build still
+# in progress, which skips that run's publish; a publish already running is
+# never cancelled.
 on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore:
+      - "**/*.md"
+      - "LICENSE*"
+      - ".github/ISSUE_TEMPLATE/**"
+      - "docs/**"
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "LICENSE*"
+      - ".github/ISSUE_TEMPLATE/**"
+      - "docs/**"
 
 jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: ${{ github.workflow }}-smoke-${{ github.ref }}
+      cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -36,7 +54,9 @@ jobs:
     needs: smoke
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # A healthy multi-arch build and push takes a few minutes; a hung one
+    # should fail fast rather than hold a runner.
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
